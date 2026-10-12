@@ -1,0 +1,10 @@
+---
+import App from '../../layouts/App.astro';
+import BuscadorProducto from '../../components/react/BuscadorProducto.tsx';
+---
+
+<App titulo="Buscar producto" descripcion="Ingresa el SKU para ver el nombre, el precio y la disponibilidad.">
+  <div class="tarjeta max-w-2xl">
+    <BuscadorProducto client:load />
+  </div>
+</App>

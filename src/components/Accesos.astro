@@ -1,0 +1,19 @@
+---
+// Tarjetas de acceso rápido del panel de inicio, según los permisos del usuario.
+import { menuPara } from '../lib/server/auth/permisos.ts';
+
+const opciones = menuPara(Astro.locals.usuario!.permisos);
+---
+
+<ul class="grid gap-4 sm:grid-cols-2">
+  {
+    opciones.map((opcion) => (
+      <li>
+        <a href={opcion.ruta} class="tarjeta block h-full transition hover:border-cian-oscuro hover:shadow-md">
+          <h2 class="text-lg font-semibold">{opcion.etiqueta}</h2>
+          <p class="mt-1 text-sm text-black/65">{opcion.descripcion}</p>
+        </a>
+      </li>
+    ))
+  }
+</ul>

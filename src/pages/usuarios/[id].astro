@@ -1,0 +1,17 @@
+---
+import App from '../../layouts/App.astro';
+import FormularioUsuario from '../../components/react/FormularioUsuario.tsx';
+import { listarRoles, obtenerUsuario } from '../../lib/server/repositorios/usuarios.ts';
+
+const usuario = obtenerUsuario(Number(Astro.params.id));
+if (!usuario) return Astro.rewrite('/404');
+
+const roles = listarRoles();
+const esPropio = usuario.id === Astro.locals.usuario!.id;
+---
+
+<App titulo="Editar usuario" descripcion={`Cambia el nombre, el rol o el estado de la cuenta de ${usuario.nombre}.`}>
+  <div class="tarjeta max-w-2xl">
+    <FormularioUsuario client:load roles={roles} usuario={usuario} esPropio={esPropio} />
+  </div>
+</App>

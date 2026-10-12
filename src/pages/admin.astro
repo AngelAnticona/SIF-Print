@@ -1,0 +1,11 @@
+---
+// Vista de inicio del rol Administrador (HU0017).
+import App from '../layouts/App.astro';
+import Accesos from '../components/Accesos.astro';
+
+const usuario = Astro.locals.usuario!;
+---
+
+<App titulo="Panel de administración" descripcion={`Hola, ${usuario.nombre}. Gestiona el catálogo, los clientes y las cuentas del sistema.`}>
+  <Accesos />
+</App>

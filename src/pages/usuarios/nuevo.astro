@@ -1,0 +1,13 @@
+---
+import App from '../../layouts/App.astro';
+import FormularioUsuario from '../../components/react/FormularioUsuario.tsx';
+import { listarRoles } from '../../lib/server/repositorios/usuarios.ts';
+
+const roles = listarRoles();
+---
+
+<App titulo="Nuevo usuario" descripcion="Crea una cuenta y asígnale un rol. Todos los campos son obligatorios.">
+  <div class="tarjeta max-w-2xl">
+    <FormularioUsuario client:load roles={roles} />
+  </div>
+</App>

@@ -1,0 +1,10 @@
+---
+import App from '../../layouts/App.astro';
+import FormularioProducto from '../../components/react/FormularioProducto.tsx';
+---
+
+<App titulo="Registrar producto" descripcion="Completa los datos del producto. El sistema le asignará un SKU.">
+  <div class="tarjeta max-w-2xl">
+    <FormularioProducto client:load />
+  </div>
+</App>

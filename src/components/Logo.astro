@@ -1,0 +1,16 @@
+---
+interface Props {
+  href?: string;
+}
+const { href } = Astro.props;
+const Etiqueta = href ? 'a' : 'div';
+---
+
+<Etiqueta href={href} class="inline-flex items-center gap-2 text-lg font-bold tracking-tight">
+  <span class="flex -space-x-1.5" aria-hidden="true">
+    <span class="size-3.5 rounded-full bg-cian"></span>
+    <span class="size-3.5 rounded-full bg-magenta"></span>
+    <span class="size-3.5 rounded-full bg-amarillo"></span>
+  </span>
+  <span>SIF-Print</span>
+</Etiqueta>

@@ -1,0 +1,4 @@
+---
+// La portada lleva a la vista de inicio que corresponde al rol del usuario.
+return Astro.redirect(Astro.locals.usuario?.rutaInicio ?? '/login');
+---

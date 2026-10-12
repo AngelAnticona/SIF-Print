@@ -1,0 +1,66 @@
+---
+// Plantilla de las páginas internas: cabecera con el menú según el rol (HU0019)
+// y botón para cerrar sesión (HU0018).
+import Base from './Base.astro';
+import Logo from '../components/Logo.astro';
+import { menuPara } from '../lib/server/auth/permisos.ts';
+
+interface Props {
+  titulo: string;
+  descripcion?: string;
+}
+const { titulo, descripcion } = Astro.props;
+const usuario = Astro.locals.usuario!;
+const rutaActual = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const menu = [{ etiqueta: 'Inicio', ruta: usuario.rutaInicio }, ...menuPara(usuario.permisos)];
+---
+
+<Base titulo={titulo}>
+  <header class="border-b border-black/10 bg-white">
+    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <Logo href={usuario.rutaInicio} />
+      <div class="flex items-center gap-3">
+        <div class="text-right text-sm leading-tight">
+          <p class="font-semibold">{usuario.nombre}</p>
+          <p class="text-black/60">{usuario.rolNombre}</p>
+        </div>
+        <form method="post" action="/api/auth/logout">
+          <button type="submit" class="boton-secundario px-3 py-2">Cerrar sesión</button>
+        </form>
+      </div>
+    </div>
+    <nav aria-label="Menú principal" class="mx-auto max-w-5xl overflow-x-auto px-4">
+      <ul class="flex gap-1 whitespace-nowrap text-sm font-medium">
+        {
+          menu.map((opcion) => {
+            const activa = rutaActual === opcion.ruta || rutaActual.startsWith(`${opcion.ruta}/`);
+            return (
+              <li>
+                <a
+                  href={opcion.ruta}
+                  aria-current={activa ? 'page' : undefined}
+                  class:list={[
+                    'block border-b-2 px-3 py-2.5 transition',
+                    activa
+                      ? 'border-magenta text-tinta'
+                      : 'border-transparent text-black/60 hover:border-black/20 hover:text-tinta',
+                  ]}
+                >
+                  {opcion.etiqueta}
+                </a>
+              </li>
+            );
+          })
+        }
+      </ul>
+    </nav>
+  </header>
+
+  <main class="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+    <div class="mb-6">
+      <h1 class="text-2xl font-bold tracking-tight">{titulo}</h1>
+      {descripcion && <p class="mt-1 text-black/65">{descripcion}</p>}
+    </div>
+    <slot />
+  </main>
+</Base>

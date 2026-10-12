@@ -1,0 +1,10 @@
+---
+import App from '../../layouts/App.astro';
+import FormularioCliente from '../../components/react/FormularioCliente.tsx';
+---
+
+<App titulo="Registrar cliente" descripcion="Si el DNI o RUC ya está registrado, verás los datos existentes.">
+  <div class="tarjeta max-w-2xl">
+    <FormularioCliente client:load />
+  </div>
+</App>

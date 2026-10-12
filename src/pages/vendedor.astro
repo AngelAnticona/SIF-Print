@@ -1,0 +1,11 @@
+---
+// Vista de inicio del rol Vendedor (HU0017).
+import App from '../layouts/App.astro';
+import Accesos from '../components/Accesos.astro';
+
+const usuario = Astro.locals.usuario!;
+---
+
+<App titulo="Panel del vendedor" descripcion={`Hola, ${usuario.nombre}. Consulta productos y registra a tus clientes.`}>
+  <Accesos />
+</App>

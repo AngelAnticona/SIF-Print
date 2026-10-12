@@ -1,0 +1,36 @@
+---
+import Base from '../layouts/Base.astro';
+import Logo from '../components/Logo.astro';
+import FormularioLogin from '../components/react/FormularioLogin.tsx';
+import { minutosInactividad } from '../lib/server/auth/sesiones.ts';
+
+// Si ya hay una sesión válida no tiene sentido mostrar el formulario.
+if (Astro.locals.usuario) return Astro.redirect(Astro.locals.usuario.rutaInicio);
+
+const motivo = Astro.url.searchParams.get('motivo');
+const avisos: Record<string, string> = {
+  expirada: `Tu sesión se cerró por inactividad (límite: ${minutosInactividad()} minutos) o dejó de ser válida. Vuelve a iniciar sesión.`,
+  salida: 'Cerraste sesión correctamente.',
+};
+const aviso = motivo ? avisos[motivo] : undefined;
+---
+
+<Base titulo="Iniciar sesión">
+  <main class="mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-md flex-col justify-center px-4 py-10">
+    <div class="mb-6 text-center">
+      <Logo />
+      <p class="mt-1 text-sm text-black/60">Sistema de gestión para imprenta</p>
+    </div>
+    <div class="tarjeta">
+      <h1 class="mb-4 text-xl font-bold">Iniciar sesión</h1>
+      {
+        aviso && (
+          <p role="status" class="mb-4 rounded-lg border border-cian-oscuro/30 bg-cian/10 px-4 py-3 text-sm">
+            {aviso}
+          </p>
+        )
+      }
+      <FormularioLogin client:load />
+    </div>
+  </main>
+</Base>

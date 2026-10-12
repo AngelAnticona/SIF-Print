@@ -1,0 +1,38 @@
+---
+import App from '../../layouts/App.astro';
+import { listarUsuarios } from '../../lib/server/repositorios/usuarios.ts';
+
+const usuarios = listarUsuarios();
+const propioId = Astro.locals.usuario!.id;
+---
+
+<App titulo="Usuarios" descripcion="Cuentas del sistema, con su rol y estado.">
+  <a href="/usuarios/nuevo" class="boton mb-4">Nuevo usuario</a>
+
+  <ul class="space-y-3">
+    {
+      usuarios.map((usuario) => (
+        <li class="tarjeta flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 sm:py-4">
+          <div class="min-w-0">
+            <p class="font-semibold">
+              {usuario.nombre}
+              {usuario.id === propioId && <span class="font-normal text-black/50"> (tú)</span>}
+            </p>
+            <p class="truncate text-sm text-black/60">{usuario.correo}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="insignia bg-cian/15 text-cian-oscuro">{usuario.rolNombre}</span>
+            {usuario.activo ? (
+              <span class="insignia bg-emerald-100 text-emerald-900">Activo</span>
+            ) : (
+              <span class="insignia bg-black/10 text-black/70">Inactivo</span>
+            )}
+            <a href={`/usuarios/${usuario.id}`} class="enlace ml-2 text-sm" aria-label={`Editar a ${usuario.nombre}`}>
+              Editar
+            </a>
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</App>

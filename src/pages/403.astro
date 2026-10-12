@@ -1,0 +1,17 @@
+---
+// HU0019: se muestra cuando el rol del usuario no tiene permiso para la ruta.
+import App from '../layouts/App.astro';
+
+Astro.response.status = 403;
+const usuario = Astro.locals.usuario!;
+---
+
+<App titulo="Permiso denegado">
+  <div class="tarjeta max-w-xl border-l-4 border-l-magenta">
+    <p>
+      Tu rol (<strong>{usuario.rolNombre}</strong>) no tiene acceso a esta función. Si la necesitas, solicítala a un
+      administrador.
+    </p>
+    <a href={usuario.rutaInicio} class="boton mt-4">Volver al inicio</a>
+  </div>
+</App>
