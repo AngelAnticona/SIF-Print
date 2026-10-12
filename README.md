@@ -12,6 +12,13 @@ Aplicación web para una imprenta. Este repositorio contiene **únicamente el Sp
 | HU0018 | Cerrar sesión y expiración por inactividad | Botón «Cerrar sesión» |
 | HU0019 | Asignar roles y permisos | `/usuarios` → «Editar» |
 
+Además de las historias del sprint, hay dos listados de consulta (solo lectura):
+
+| Listado | Descripción | Dónde se usa |
+| --- | --- | --- |
+| Productos | Productos registrados, con filtro por SKU o nombre | `/productos` |
+| Clientes | Clientes registrados, con filtro por nombre, DNI o RUC | `/clientes` |
+
 No incluye ventas, inventario, facturación, auditoría ni comprobantes: pertenecen a otros sprints.
 
 ## Tecnologías
@@ -82,8 +89,10 @@ Los criterios de aceptación mencionan dos roles. Su distribución de permisos e
 | Panel de administración (`/admin`) | Sí | No |
 | Panel del vendedor (`/vendedor`) | No | Sí |
 | Buscar producto por SKU | Sí | Sí |
+| Ver el listado de productos (`/productos`) | Sí | Sí |
 | Registrar producto | Sí | No |
 | Registrar cliente | Sí | Sí |
+| Ver el listado de clientes (`/clientes`) | Sí | Sí |
 | Crear y editar usuarios, asignar roles | Sí | No |
 
 - Tras iniciar sesión, cada rol llega a su propia vista de inicio.
@@ -91,6 +100,13 @@ Los criterios de aceptación mencionan dos roles. Su distribución de permisos e
 - La protección **no depende del menú**: `src/middleware.ts` comprueba el permiso de cada página y de cada llamada a la API antes de ejecutarla. Un vendedor que escriba a mano la dirección `/usuarios` o llame directamente a la API recibe «Permiso denegado» (código 403). Las rutas que no figuran en la lista de `src/lib/server/auth/permisos.ts` no son accesibles.
 - Los permisos se consultan en cada petición, así que un cambio de rol se aplica de inmediato, sin que el usuario vuelva a iniciar sesión.
 - Un administrador no puede cambiar su propio rol ni desactivar su propia cuenta, para no quedarse sin acceso.
+
+**Permisos de los listados.** Los criterios de aceptación no definen quién puede ver los listados, así que no se creó ningún permiso nuevo ni se modificó la base de datos; se reutilizan los existentes:
+
+- `/productos` exige `productos.buscar`: quien puede consultar un producto por SKU ya puede ver su nombre, precio y disponibilidad, y el listado no muestra nada más.
+- `/clientes` exige `clientes.registrar`: quien registra clientes ya ve los datos guardados de cualquier cliente cuando repite su DNI o RUC.
+
+Por eso ambos roles ven los dos listados. El vendedor sigue sin poder registrar productos: en `/productos` no se le muestra el botón «Registrar producto» y `/productos/nuevo` le responde «Permiso denegado». Los listados se generan en el servidor después de que `src/middleware.ts` comprueba el permiso; no hay ningún endpoint nuevo en la API.
 
 Los roles y permisos están en las tablas `roles`, `permisos` y `rol_permisos`.
 
@@ -136,6 +152,7 @@ Detalles de implementación:
 - **Precios:** se guardan en céntimos (número entero) para evitar errores de redondeo.
 - **Contraseñas:** se guardan con `scrypt` (módulo `crypto` de Node.js) y una sal aleatoria por usuario. Nunca en texto plano.
 - **Consultas:** todas son parametrizadas y los datos se validan en el servidor (`src/lib/server/validacion.ts`) antes de guardarse.
+- **Listados:** `listarProductos` y `listarClientes` (en `src/lib/server/repositorios/`) filtran con `LIKE` parametrizado; los comodines `%` y `_` que escriba el usuario se tratan como texto literal.
 - **Escrituras:** el navegador nunca accede a la base de datos; solo llama a la API del servidor (`/api/...`), que exige sesión, permiso y que la petición provenga del mismo sitio.
 
 ### Copia de seguridad
@@ -176,6 +193,13 @@ $env:SESION_INACTIVIDAD_MINUTOS = "1"; npm run dev
 6. **HU0019 – Roles y permisos.** Compara el menú del administrador con el del vendedor. Como vendedor, abre `http://localhost:4321/usuarios` o `/productos/nuevo`: aparece «Permiso denegado». Como administrador, edita un usuario y cámbiale el rol.
 7. **HU0018 – Cerrar sesión.** Pulsa «Cerrar sesión»: vuelves al inicio de sesión y las páginas internas dejan de estar disponibles. Para la expiración, inicia la aplicación con `SESION_INACTIVIDAD_MINUTOS=1`, espera más de un minuto y realiza cualquier acción.
 
+### Listados de productos y clientes
+
+1. **Base vacía.** Entra como administrador y abre «Productos» (`/productos`): aparece «Todavía no hay productos registrados.» con el botón «Registrar producto». Abre «Clientes» (`/clientes`): aparece «Todavía no hay clientes registrados.» con el botón «Registrar cliente».
+2. **Después de registrar.** Registra un producto y un cliente y vuelve a cada listado: el producto aparece con SKU, nombre, precio y disponibilidad; el cliente, con nombre, DNI o RUC y los datos de contacto que se hayan completado.
+3. **Filtro.** En «Productos» busca parte del SKU o del nombre; en «Clientes», parte del nombre o del documento. Un texto sin coincidencias muestra «Ningún producto (o cliente) coincide con la búsqueda.» y el enlace «Ver todos».
+4. **Permisos.** Como vendedor, ambos listados están en el menú; en «Productos» no aparece el botón «Registrar producto». Sin sesión, `/productos` y `/clientes` llevan al inicio de sesión.
+
 ## Estructura del proyecto
 
 ```
@@ -213,6 +237,6 @@ Según la Definition of Done del informe, para dar por terminado el Sprint 1 el 
 - No hay cambio ni recuperación de contraseña: no forma parte de las historias del Sprint 1. Si alguien la olvida, el administrador debe crearle una cuenta nueva.
 - El inicio de sesión no limita los intentos fallidos.
 - La disponibilidad del producto es una marca manual; aún no existe la edición de productos ni el control de existencias.
-- No hay listados ni edición de productos o clientes: el sprint solo pide registrarlos y buscar productos por SKU.
+- Los listados de productos y clientes son de solo lectura y no tienen paginación: no hay edición ni eliminación de productos o clientes.
 - No se incluyen pruebas automatizadas; los criterios de aceptación se verificaron manualmente.
 - Fuera de `localhost`, la aplicación debe publicarse con HTTPS para que la cookie de sesión viaje cifrada.

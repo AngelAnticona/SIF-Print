@@ -1,4 +1,4 @@
-import { ErrorDuplicado, esConflictoUnico, obtenerDb } from '../db/conexion.ts';
+import { ErrorDuplicado, esConflictoUnico, obtenerDb, patronContiene } from '../db/conexion.ts';
 import type { Producto } from '../../tipos.ts';
 import type { DatosProducto } from '../validacion.ts';
 
@@ -29,6 +29,22 @@ export function buscarProductoPorSku(sku: string): Producto | null {
     | FilaProducto
     | undefined;
   return fila ? aProducto(fila) : null;
+}
+
+/** Lista los productos por nombre. Con `busqueda`, solo los que la contienen en el SKU o en el nombre. */
+export function listarProductos(busqueda = ''): Producto[] {
+  const db = obtenerDb();
+  const orden = 'ORDER BY nombre COLLATE NOCASE, id';
+  const filas = busqueda
+    ? db
+        .prepare(
+          `SELECT ${COLUMNAS} FROM productos
+            WHERE sku LIKE @patron ESCAPE '\\' OR nombre LIKE @patron ESCAPE '\\'
+            ${orden}`,
+        )
+        .all({ patron: patronContiene(busqueda) })
+    : db.prepare(`SELECT ${COLUMNAS} FROM productos ${orden}`).all();
+  return (filas as FilaProducto[]).map(aProducto);
 }
 
 /**

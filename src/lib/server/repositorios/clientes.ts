@@ -1,4 +1,4 @@
-import { ErrorDuplicado, esConflictoUnico, obtenerDb } from '../db/conexion.ts';
+import { ErrorDuplicado, esConflictoUnico, obtenerDb, patronContiene } from '../db/conexion.ts';
 import type { Cliente, TipoDocumento } from '../../tipos.ts';
 import type { DatosCliente } from '../validacion.ts';
 
@@ -33,6 +33,22 @@ export function buscarClientePorDocumento(numeroDocumento: string): Cliente | nu
     .prepare(`SELECT ${COLUMNAS} FROM clientes WHERE numero_documento = ?`)
     .get(numeroDocumento) as FilaCliente | undefined;
   return fila ? aCliente(fila) : null;
+}
+
+/** Lista los clientes por nombre. Con `busqueda`, solo los que la contienen en el nombre o en el DNI/RUC. */
+export function listarClientes(busqueda = ''): Cliente[] {
+  const db = obtenerDb();
+  const orden = 'ORDER BY nombre COLLATE NOCASE, id';
+  const filas = busqueda
+    ? db
+        .prepare(
+          `SELECT ${COLUMNAS} FROM clientes
+            WHERE nombre LIKE @patron ESCAPE '\\' OR numero_documento LIKE @patron ESCAPE '\\'
+            ${orden}`,
+        )
+        .all({ patron: patronContiene(busqueda) })
+    : db.prepare(`SELECT ${COLUMNAS} FROM clientes ${orden}`).all();
+  return (filas as FilaCliente[]).map(aCliente);
 }
 
 /** Guarda el cliente. Lanza ErrorDuplicado si el DNI o RUC ya está registrado. */

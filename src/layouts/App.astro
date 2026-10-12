@@ -13,6 +13,11 @@ const { titulo, descripcion } = Astro.props;
 const usuario = Astro.locals.usuario!;
 const rutaActual = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const menu = [{ etiqueta: 'Inicio', ruta: usuario.rutaInicio }, ...menuPara(usuario.permisos)];
+// Se resalta solo la opción más específica: en `/productos/nuevo` no se marca también `/productos`.
+const rutaActiva = menu
+  .map((opcion) => opcion.ruta)
+  .filter((ruta) => rutaActual === ruta || rutaActual.startsWith(`${ruta}/`))
+  .sort((a, b) => b.length - a.length)[0];
 ---
 
 <Base titulo={titulo}>
@@ -33,7 +38,7 @@ const menu = [{ etiqueta: 'Inicio', ruta: usuario.rutaInicio }, ...menuPara(usua
       <ul class="flex gap-1 whitespace-nowrap text-sm font-medium">
         {
           menu.map((opcion) => {
-            const activa = rutaActual === opcion.ruta || rutaActual.startsWith(`${opcion.ruta}/`);
+            const activa = opcion.ruta === rutaActiva;
             return (
               <li>
                 <a

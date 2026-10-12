@@ -32,6 +32,15 @@ export function obtenerDb(): Database.Database {
   return global.__sifPrintDb;
 }
 
+/**
+ * Convierte el texto de una búsqueda en un patrón «contiene» para LIKE. Los
+ * comodines que escriba el usuario se toman como texto literal; la consulta
+ * debe usar `LIKE ? ESCAPE '\'`.
+ */
+export function patronContiene(texto: string): string {
+  return `%${texto.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
 /** Indica si un error proviene de una restricción UNIQUE o PRIMARY KEY de SQLite. */
 export function esConflictoUnico(error: unknown): boolean {
   const codigo = (error as { code?: unknown } | null)?.code;

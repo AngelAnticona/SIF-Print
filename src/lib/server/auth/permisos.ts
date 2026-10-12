@@ -35,6 +35,11 @@ const REGLAS: ReglaRuta[] = [
   { metodos: LECTURA, patron: /^\/admin$/, acceso: PERMISOS.panelAdmin },
   { metodos: LECTURA, patron: /^\/vendedor$/, acceso: PERMISOS.panelVendedor },
 
+  // Los listados no tienen permiso propio: ve el catálogo quien ya puede consultar
+  // productos, y ve los clientes quien ya puede registrarlos (ver README).
+  { metodos: LECTURA, patron: /^\/productos$/, acceso: PERMISOS.productosBuscar },
+  { metodos: LECTURA, patron: /^\/clientes$/, acceso: PERMISOS.clientesRegistrar },
+
   { metodos: LECTURA, patron: /^\/productos\/nuevo$/, acceso: PERMISOS.productosRegistrar },
   { metodos: ['POST'], patron: /^\/api\/productos$/, acceso: PERMISOS.productosRegistrar },
   { metodos: LECTURA, patron: /^\/productos\/buscar$/, acceso: PERMISOS.productosBuscar },
@@ -63,6 +68,12 @@ export interface OpcionMenu {
 
 const MENU: OpcionMenu[] = [
   {
+    etiqueta: 'Productos',
+    descripcion: 'Consulta el listado de productos registrados.',
+    ruta: '/productos',
+    permiso: PERMISOS.productosBuscar,
+  },
+  {
     etiqueta: 'Buscar producto',
     descripcion: 'Consulta nombre, precio y disponibilidad por SKU.',
     ruta: '/productos/buscar',
@@ -73,6 +84,12 @@ const MENU: OpcionMenu[] = [
     descripcion: 'Agrega un producto al catálogo y asígnale un SKU.',
     ruta: '/productos/nuevo',
     permiso: PERMISOS.productosRegistrar,
+  },
+  {
+    etiqueta: 'Clientes',
+    descripcion: 'Consulta el listado de clientes registrados.',
+    ruta: '/clientes',
+    permiso: PERMISOS.clientesRegistrar,
   },
   {
     etiqueta: 'Registrar cliente',

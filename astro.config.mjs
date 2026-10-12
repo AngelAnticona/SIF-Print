@@ -16,6 +16,9 @@ export default defineConfig({
     // encabezado Origin con el Host de la petición.
     checkOrigin: false,
   },
+  server: {
+  allowedHosts: ['kim-indianapolis-colors-dancing.trycloudflare.com'],
+  },  
   vite: {
     plugins: [tailwindcss()],
   },
