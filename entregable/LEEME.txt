@@ -1,0 +1,23 @@
+﻿SIF-Print - Paquete de instalación para Windows
+================================================
+
+Cómo instalar en la computadora del cliente:
+1. Copia el archivo "SIF-Print-Instalador.exe" a la computadora.
+2. Haz doble clic sobre él y pulsa "Instalar".
+   (Si Windows muestra "Windows protegió su PC", pulsa "Más información" -> "Ejecutar de todas formas").
+3. Al finalizar, aparecerá el ícono "SIF-Print" en el Escritorio.
+
+Uso diario:
+- Solo haz doble clic en el ícono "SIF-Print" del Escritorio.
+- Se abrirá el sistema en una ventana limpia sin barras de navegador.
+- Al cerrar la ventana con la X, el sistema se cierra de forma segura.
+- Se guarda una copia de seguridad diaria automática en:
+  %LOCALAPPDATA%\SIF-Print\respaldos
+
+Cuentas iniciales (si es instalación nueva):
+- Administrador: admin@sifprint.test / Admin123!
+- Vendedor:      vendedor@sifprint.test / Vendedor123!
+
+Configuración de facturación electrónica (APISUNAT pruebas):
+- Haz clic derecho en el ícono de SIF-Print junto al reloj -> "Configurar comprobantes (.env)"
+  o edita %LOCALAPPDATA%\SIF-Print\.env

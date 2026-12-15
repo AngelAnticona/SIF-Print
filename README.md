@@ -2,6 +2,22 @@
 
 Aplicación web para una imprenta. Este repositorio contiene el **Sprint 1** (productos, clientes, usuarios, sesión, roles y permisos), el **Sprint 2** (ventas, cálculo del total con IGV incluido, inventario, ingreso de stock, método de pago y edición de productos), el **Sprint 3** (boletas y facturas electrónicas emitidas con **APISUNAT en su ambiente de pruebas** y la revisión de su validación), el **Sprint 4** (consulta y descarga de comprobantes, historial de ventas, anulación de comprobantes en el ambiente de pruebas de APISUNAT y auditoría de operaciones) y las **mejoras operativas y de empaquetado** (detalles adicionales auditables en ventas, constancia de pedido imprimible, sincronización de correlativos con APISUNAT e instalador de Windows de un clic).
 
+## Descarga directa del instalador (Windows)
+
+Si deseas probar la aplicación sin instalar Node.js ni usar comandos, descarga el instalador directamente desde este repositorio:
+
+- **Ruta en el repositorio:** [`entregable/SIF-Print-Instalador.exe`](entregable/SIF-Print-Instalador.exe) (y guía rápida en [`entregable/LEEME.txt`](entregable/LEEME.txt)).
+- **Enlace en GitHub:** <https://github.com/AngelAnticona/SIF-Print/blob/main/entregable/SIF-Print-Instalador.exe>
+
+### Pasos para instalar y probar
+
+1. En GitHub, entra a la carpeta `entregable/` y abre `SIF-Print-Instalador.exe`, luego haz clic en **Download raw file** (ícono de descarga).
+2. Haz doble clic sobre `SIF-Print-Instalador.exe`. *(Si Windows muestra «Windows protegió su PC», pulsa **Más información → Ejecutar de todas formas**).*
+3. Haz clic en **Instalar** (no requiere permisos de administrador; instala en `%LOCALAPPDATA%\Programs\SIF-Print` y guarda datos y respaldos en `%LOCALAPPDATA%\SIF-Print`).
+4. Al finalizar se abrirá automáticamente **SIF-Print** (y quedará un ícono en el **Escritorio**). Inicia sesión con:
+   - **Administrador:** `admin@sifprint.test` / `Admin123!`
+   - **Vendedor:** `vendedor@sifprint.test` / `Vendedor123!`
+
 ### Sprint 1
 
 | Historia | Descripción | Dónde se usa |
@@ -117,7 +133,7 @@ Para generar un instalador autónomo de Windows (`.exe` con Node portable y acce
 npm run package:win          # Instalador limpio (sin .env ni base de datos local)
 ```
 
-El instalador se genera en `entregable/SIF-Print-Instalador.exe` (no se sube a Git). Si deseas poblar datos de prueba de imprenta antes de ejecutar o empaquetar, puedes correr `npm run db:seed`.
+El instalador se genera en `entregable/SIF-Print-Instalador.exe` (el entregable compilado está incluido en la carpeta `entregable/` del repositorio). Si deseas poblar datos de prueba de imprenta antes de ejecutar o empaquetar, puedes correr `npm run db:seed`.
 
 ### Comandos disponibles
 
@@ -431,12 +447,12 @@ src/
       configuracion.ts  Parámetros revisables, carga de .env y configuración de APISUNAT
 data/                   Base de datos SQLite (no se versiona)
 respaldos/              Copias de seguridad (no se versiona)
-entregable/             Instalador .exe compilado (no se versiona)
+entregable/             Instalador .exe compilado (SIF-Print-Instalador.exe) y LEEME.txt
 ```
 
 ## Estado del repositorio
 
-El repositorio está conectado a GitHub y `.gitignore` excluye `node_modules/`, `dist/`, `.astro/`, `data/`, `respaldos/`, `entregable/`, `instalador/build/`, `.env` y `.env.*`, de modo que ni credenciales ni bases de datos locales ni binarios compilados se suben al repositorio.
+El repositorio está conectado a GitHub y `.gitignore` excluye `node_modules/`, `dist/`, `.astro/`, `data/`, `respaldos/`, `instalador/build/`, `.env` y `.env.*`, de modo que las bases de datos locales y carpetas de trabajo no se suben al repositorio. El instalador compilado para pruebas se incluye en `entregable/SIF-Print-Instalador.exe`.
 
 ## Solución de problemas
 
