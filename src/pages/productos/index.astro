@@ -1,77 +1,135 @@
 ---
-// Listado de productos, con filtro por SKU o nombre (`?q=`).
+// Catálogo de productos con búsqueda por SKU o nombre (`?q=`). Incluye la
+// búsqueda por SKU de HU002: si el texto es un SKU registrado, se muestra
+// primero su ficha con nombre, precio con IGV y disponibilidad. Mientras se
+// escribe, el buscador sugiere productos coincidentes.
 import App from '../../layouts/App.astro';
+import Disponibilidad from '../../components/Disponibilidad.astro';
+import BuscadorCatalogo from '../../components/react/BuscadorCatalogo.tsx';
 import { formatoPrecio } from '../../lib/cliente/api.ts';
 import { PERMISOS } from '../../lib/server/auth/permisos.ts';
-import { listarProductos } from '../../lib/server/repositorios/productos.ts';
+import { umbralStockBajo } from '../../lib/server/configuracion.ts';
+import { buscarProductoPorSku, listarProductos } from '../../lib/server/repositorios/productos.ts';
+import { normalizarSku } from '../../lib/server/validacion.ts';
 
 const busqueda = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
-const productos = listarProductos(busqueda);
-const puedeRegistrar = Astro.locals.usuario!.permisos.includes(PERMISOS.productosRegistrar);
+const porSku = busqueda ? buscarProductoPorSku(normalizarSku(busqueda)) : null;
+const productos = listarProductos(busqueda).filter((producto) => producto.id !== porSku?.id);
+const total = productos.length + (porSku ? 1 : 0);
+const permisos = Astro.locals.usuario!.permisos;
+const puedeRegistrar = permisos.includes(PERMISOS.productosRegistrar);
+const puedeEditar = permisos.includes(PERMISOS.productosEditar);
+const puedeIngresar = permisos.includes(PERMISOS.inventarioIngresar);
 ---
 
-<App titulo="Productos" descripcion="Productos registrados, con su precio y disponibilidad.">
-  <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-    <form method="get" action="/productos" role="search" class="w-full sm:max-w-md">
-      <label for="q" class="etiqueta">Buscar por SKU o nombre</label>
-      <div class="flex gap-2">
-        <input id="q" name="q" type="search" class="entrada" maxlength="100" autocomplete="off" value={busqueda} />
-        <button type="submit" class="boton shrink-0">Buscar</button>
-      </div>
-    </form>
-    {puedeRegistrar && <a href="/productos/nuevo" class="boton-secundario shrink-0">Registrar producto</a>}
+<App titulo="Productos" descripcion="Catálogo de productos. Los precios son precios de venta finales, con IGV incluido.">
+  <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div class="w-full sm:max-w-lg">
+      <BuscadorCatalogo
+        client:load
+        busquedaInicial={busqueda}
+        umbralStockBajo={umbralStockBajo()}
+        puedeEditar={puedeEditar}
+        puedeIngresar={puedeIngresar}
+      />
+    </div>
+    {puedeRegistrar && <a href="/productos/nuevo" class="boton-acento shrink-0 sm:mt-6">Registrar producto</a>}
   </div>
 
   {
     busqueda && (
-      <p class="mb-4 text-sm text-black/65">
-        {productos.length === 1 ? '1 resultado' : `${productos.length} resultados`} para «{busqueda}».{' '}
+      <p class="mb-4 text-sm text-tinta/65" role="status">
+        {total === 1 ? '1 resultado' : `${total} resultados`} para «{busqueda}».{' '}
         <a href="/productos" class="enlace">Ver todos</a>
       </p>
     )
   }
 
   {
-    productos.length === 0 && !busqueda && (
+    porSku && (
+      <section aria-label="Producto encontrado por SKU" class="tarjeta mb-5 border-l-4 border-l-cian">
+        <p class="text-xs font-semibold tracking-wide text-cian-oscuro uppercase">Coincidencia exacta de SKU</p>
+        <p class="mt-2 font-mono text-sm text-tinta/60">{porSku.sku}</p>
+        <h2 class="text-xl font-semibold break-words">{porSku.nombre}</h2>
+        {porSku.descripcion && <p class="mt-1 text-sm break-words text-tinta/65">{porSku.descripcion}</p>}
+        <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <dt class="text-sm text-tinta/60">Precio de venta (incluye IGV)</dt>
+            <dd class="text-2xl font-bold">{formatoPrecio(porSku.precioCentimos)}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-tinta/60">Disponibilidad</dt>
+            <dd class="mt-1">
+              <Disponibilidad disponible={porSku.disponible} stock={porSku.stock} />
+            </dd>
+          </div>
+        </dl>
+        {
+          (puedeEditar || puedeIngresar) && (
+            <div class="mt-4 flex flex-wrap gap-2">
+              {puedeEditar && <a href={`/productos/${porSku.id}/editar`} class="boton-secundario">Editar</a>}
+              {puedeIngresar && (
+                <a href={`/inventario/ingreso?producto=${porSku.id}`} class="boton-secundario">
+                  Registrar ingreso
+                </a>
+              )}
+            </div>
+          )
+        }
+      </section>
+    )
+  }
+
+  {
+    total === 0 && !busqueda && (
       <div class="tarjeta text-center">
         <p class="font-semibold">Todavía no hay productos registrados.</p>
         {puedeRegistrar ? (
           <a href="/productos/nuevo" class="boton mt-4">Registrar producto</a>
         ) : (
-          <p class="mt-1 text-sm text-black/65">Un administrador debe registrarlos para que aparezcan aquí.</p>
+          <p class="mt-1 text-sm text-tinta/65">Un administrador debe registrarlos para que aparezcan aquí.</p>
         )}
       </div>
     )
   }
 
   {
-    productos.length === 0 && busqueda && (
-      <div class="tarjeta text-center">
-        <p class="font-semibold">Ningún producto coincide con la búsqueda.</p>
-        <p class="mt-1 text-sm text-black/65">Revisa el SKU o el nombre, o consulta el listado completo.</p>
+    total === 0 && busqueda && (
+      <div class="tarjeta text-center" role="alert">
+        <p class="font-semibold">No se encontró ningún producto con el SKU o nombre «{busqueda}».</p>
+        <p class="mt-1 text-sm text-tinta/65">Revisa el SKU o el nombre, o consulta el listado completo.</p>
       </div>
     )
   }
 
-  <ul class="space-y-3">
-    {
-      productos.map((producto) => (
-        <li class="tarjeta flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4 sm:py-4">
-          <div class="min-w-0">
-            <p class="font-mono text-sm text-black/60">{producto.sku}</p>
-            <p class="font-semibold break-words">{producto.nombre}</p>
-            {producto.descripcion && <p class="text-sm break-words text-black/60">{producto.descripcion}</p>}
-          </div>
-          <div class="flex items-center gap-3">
-            <span class="font-semibold">{formatoPrecio(producto.precioCentimos)}</span>
-            {producto.disponible ? (
-              <span class="insignia bg-emerald-100 text-emerald-900">Disponible</span>
-            ) : (
-              <span class="insignia bg-black/10 text-black/70">No disponible</span>
-            )}
-          </div>
-        </li>
-      ))
-    }
-  </ul>
+  {
+    productos.length > 0 && (
+      <ul class="tarjeta divide-y divide-tinta/8 p-0 sm:p-0">
+        {productos.map((producto) => (
+          <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-4 sm:px-6">
+            <div class="min-w-0">
+              <p class="font-mono text-sm text-tinta/55">{producto.sku}</p>
+              <p class="font-semibold break-words">{producto.nombre}</p>
+              {producto.descripcion && <p class="text-sm break-words text-tinta/60">{producto.descripcion}</p>}
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="font-semibold" title="Precio de venta con IGV incluido">
+                {formatoPrecio(producto.precioCentimos)}
+              </span>
+              <Disponibilidad disponible={producto.disponible} stock={producto.stock} />
+              {puedeEditar && (
+                <a
+                  href={`/productos/${producto.id}/editar`}
+                  class="enlace text-sm"
+                  aria-label={`Editar ${producto.nombre}`}
+                >
+                  Editar
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+  }
 </App>

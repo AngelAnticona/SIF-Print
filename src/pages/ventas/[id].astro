@@ -1,0 +1,171 @@
+---
+// Detalle de una venta (HU0013) y emisión de su comprobante electrónico con APISUNAT (HU006, HU007).
+import App from '../../layouts/App.astro';
+import EstadoComprobante from '../../components/EstadoComprobante.astro';
+import DetallesAdicionalesVenta from '../../components/react/DetallesAdicionalesVenta.tsx';
+import GenerarComprobante from '../../components/react/GenerarComprobante.tsx';
+import { formatoPrecio } from '../../lib/cliente/api.ts';
+import { IGV_PORCENTAJE } from '../../lib/calculos.ts';
+import { NOMBRE_TIPO } from '../../lib/comprobantes.ts';
+import { configuracionApisunat } from '../../lib/server/configuracion.ts';
+import { PERMISOS } from '../../lib/server/auth/permisos.ts';
+import { ESTADOS_VIGENTES, comprobantesDeVenta } from '../../lib/server/repositorios/comprobantes.ts';
+import { obtenerHistorialDetallesAdicionales, obtenerVenta } from '../../lib/server/repositorios/ventas.ts';
+
+const venta = obtenerVenta(Number(Astro.params.id));
+if (!venta) Astro.response.status = 404;
+const historialDetalles = venta ? obtenerHistorialDetallesAdicionales(venta.id) : [];
+const comprobantes = venta ? comprobantesDeVenta(venta.id) : [];
+const emitidos = comprobantes.filter((c) => c.proveedor === 'apisunat');
+const vigente = emitidos.find((c) => ESTADOS_VIGENTES.includes(c.estado)) ?? null;
+const anteriores = comprobantes.filter((c) => c !== vigente);
+const ultimoNoEmitido = emitidos.find((c) => c.estado === 'rechazado' || c.estado === 'error') ?? null;
+const integracion = configuracionApisunat();
+const faltantes = integracion.configurada ? [] : integracion.faltantes;
+const puedeEmitir = Astro.locals.usuario!.permisos.includes(PERMISOS.comprobantesEmitir);
+---
+
+<App titulo={venta ? `Venta N.° ${venta.id}` : 'Venta no encontrada'} descripcion={venta ? `Registrada el ${venta.creadaEn} por ${venta.vendedorNombre}.` : undefined}>
+  {
+    !venta ? (
+      <div class="tarjeta max-w-xl border-l-4 border-l-magenta" role="alert">
+        <p class="font-semibold">No se encontró la venta.</p>
+        <a href="/ventas/historial" class="boton mt-4">Volver a ventas</a>
+      </div>
+    ) : (
+      <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div class="space-y-6">
+          <section class="tarjeta" aria-labelledby="titulo-detalle">
+          <h2 id="titulo-detalle" class="font-semibold">Detalle de la venta</h2>
+          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt class="text-tinta/60">Cliente (datos al registrar la venta)</dt>
+              <dd class="font-medium break-words">
+                {venta.clienteNombre}
+                <span class="block font-mono text-xs text-tinta/55">{venta.clienteDocumento}</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Método de pago</dt>
+              <dd class="font-medium">{venta.metodoPagoNombre}</dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Fecha y hora (Lima)</dt>
+              <dd class="tabular-nums">{venta.creadaEn}</dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Vendedor</dt>
+              <dd>{venta.vendedorNombre}</dd>
+            </div>
+          </dl>
+          <div class="mt-4 overflow-x-auto">
+            <table class="tabla min-w-[28rem]">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th class="text-right">Cant.</th>
+                  <th class="text-right">P. unit.</th>
+                  <th class="text-right">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {venta.lineas.map((linea) => (
+                  <tr>
+                    <td>
+                      {linea.nombre}
+                      <span class="block font-mono text-xs text-tinta/55">{linea.sku}</span>
+                    </td>
+                    <td class="text-right tabular-nums">{linea.cantidad}</td>
+                    <td class="text-right tabular-nums">{formatoPrecio(linea.precioUnitarioCentimos)}</td>
+                    <td class="text-right font-medium tabular-nums">{formatoPrecio(linea.importeCentimos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <dl class="mt-4 ml-auto max-w-xs space-y-1.5 text-sm">
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">Subtotal · base imponible (sin IGV)</dt>
+              <dd class="tabular-nums">{formatoPrecio(venta.valorVentaCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">IGV incluido ({IGV_PORCENTAJE}%)</dt>
+              <dd class="tabular-nums">{formatoPrecio(venta.igvCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4 border-t border-tinta/10 pt-2 text-base">
+              <dt class="font-semibold">Total pagado</dt>
+              <dd class="font-bold tabular-nums">{formatoPrecio(venta.totalCentimos)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <DetallesAdicionalesVenta
+          client:load
+          ventaId={venta.id}
+          detallesIniciales={venta.detallesAdicionales}
+          historialInicial={historialDetalles}
+        />
+        </div>
+
+        <aside class="space-y-4" aria-labelledby="titulo-comprobante">
+          <section class="tarjeta space-y-3">
+            <h2 class="font-semibold">Constancia de pedido</h2>
+            <p class="text-xs text-tinta/65">
+              Documento interno con productos, total y detalles adicionales (adelantos/entrega) para entregar al cliente antes de emitir boleta o factura.
+            </p>
+            <a href={`/ventas/${venta.id}/constancia`} target="_blank" rel="noopener" class="boton-secundario w-full">
+              Ver / imprimir constancia
+            </a>
+          </section>
+
+          <section class="tarjeta space-y-4">
+            <h2 id="titulo-comprobante" class="font-semibold">Comprobante</h2>
+            {vigente ? (
+              <div class="space-y-2 text-sm">
+                <p>
+                  {NOMBRE_TIPO[vigente.tipo]} <span class="font-mono">{vigente.numero}</span>
+                </p>
+                <span class="flex flex-wrap gap-1">
+                  <EstadoComprobante estado={vigente.estado} proveedor={vigente.proveedor} anulacion={vigente.anulacionEstado} />
+                </span>
+                <a href={`/comprobantes/${vigente.id}`} class="boton mt-2 w-full">
+                  Ver comprobante
+                </a>
+              </div>
+            ) : puedeEmitir ? (
+              <GenerarComprobante
+                client:load
+                ventaId={venta.id}
+                clienteNombre={venta.clienteNombre}
+                clienteTipoDocumento={venta.clienteTipoDocumento}
+                clienteNumeroDocumento={venta.clienteNumeroDocumento}
+                totalCentimos={venta.totalCentimos}
+                anteriorNumero={ultimoNoEmitido?.numero ?? null}
+                faltantes={faltantes}
+              />
+            ) : (
+              <p class="text-sm text-tinta/65">Esta venta no tiene comprobante.</p>
+            )}
+          </section>
+          {anteriores.length > 0 && (
+            <section class="tarjeta text-sm">
+              <h2 class="font-semibold">Intentos anteriores</h2>
+              <ul class="mt-2 space-y-2">
+                {anteriores.map((c) => (
+                  <li>
+                    <a href={`/comprobantes/${c.id}`} class="enlace font-mono">
+                      {c.numero}
+                    </a>{' '}
+                    <EstadoComprobante estado={c.estado} proveedor={c.proveedor} anulacion={c.anulacionEstado} />
+                    {c.motivoEstado && <span class="mt-0.5 block text-xs text-tinta/60">{c.motivoEstado}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <a href="/ventas/historial" class="boton-secundario w-full">Volver al historial de ventas</a>
+        </aside>
+      </div>
+    )
+  }
+</App>

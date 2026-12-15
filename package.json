@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "SIF-Print - Sistema web para imprenta (Sprint 1)",
+  "description": "SIF-Print - Sistema web para imprenta (Sprints 1 y 2)",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -14,7 +14,10 @@
     "start": "node ./dist/server/entry.mjs",
     "check": "astro check",
     "db:init": "node scripts/init-db.ts",
-    "db:backup": "node scripts/backup-db.ts"
+    "db:seed": "node scripts/seed-demo.ts",
+    "db:backup": "node scripts/backup-db.ts",
+    "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/crear-instalador.ps1",
+    "package:win:pruebas": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/crear-instalador.ps1 -IncluirEnv -IncluirBaseDatos"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.7",

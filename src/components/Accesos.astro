@@ -1,19 +1,56 @@
 ---
-// Tarjetas de acceso rápido del panel de inicio, según los permisos del usuario.
-import { menuPara } from '../lib/server/auth/permisos.ts';
+// Accesos rápidos del panel de inicio: las acciones principales que el usuario
+// puede realizar según sus permisos. Cada una abre su página existente.
+import Icono from './Icono.astro';
+import { accionesPara } from '../lib/server/auth/permisos.ts';
 
-const opciones = menuPara(Astro.locals.usuario!.permisos);
+const acciones = accionesPara(Astro.locals.usuario!.permisos);
+
+const ESTILOS = {
+  azul: {
+    boton: 'bg-tinta text-white hover:bg-[#0e1a36] focus-visible:outline-tinta',
+    icono: 'bg-white/15',
+  },
+  magenta: {
+    boton: 'bg-magenta text-white hover:bg-magenta-oscuro focus-visible:outline-magenta',
+    icono: 'bg-white/20',
+  },
+  amarillo: {
+    boton: 'bg-amarillo text-tinta hover:bg-[#f0bf00] focus-visible:outline-amarillo-oscuro',
+    icono: 'bg-tinta/10',
+  },
+};
 ---
 
-<ul class="grid gap-4 sm:grid-cols-2">
-  {
-    opciones.map((opcion) => (
-      <li>
-        <a href={opcion.ruta} class="tarjeta block h-full transition hover:border-cian-oscuro hover:shadow-md">
-          <h2 class="text-lg font-semibold">{opcion.etiqueta}</h2>
-          <p class="mt-1 text-sm text-black/65">{opcion.descripcion}</p>
-        </a>
-      </li>
-    ))
-  }
-</ul>
+{
+  acciones.length > 0 && (
+    <section class="tarjeta" aria-labelledby="titulo-accesos">
+      <h2 id="titulo-accesos" class="font-semibold">Accesos rápidos</h2>
+      <ul class="mt-4 space-y-3">
+        {acciones.map((accion) => (
+          <li>
+            <a
+              href={accion.ruta}
+              class:list={[
+                'group flex w-full items-center gap-4 rounded-xl px-4 py-3.5 text-base font-semibold shadow-sm transition',
+                'hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 active:scale-[0.99]',
+                ESTILOS[accion.color].boton,
+              ]}
+            >
+              <span
+                class:list={['flex size-10 shrink-0 items-center justify-center rounded-lg', ESTILOS[accion.color].icono]}
+              >
+                <Icono nombre={accion.icono} class="size-5.5" />
+              </span>
+              <span class="flex-1">{accion.etiqueta}</span>
+              <Icono
+                nombre="flecha"
+                class="size-5 shrink-0 opacity-80 transition-transform group-hover:translate-x-1 group-focus-visible:translate-x-1"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

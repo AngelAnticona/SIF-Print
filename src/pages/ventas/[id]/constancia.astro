@@ -1,0 +1,208 @@
+---
+// Constancia interna de pedido (documento previo a la emisión de boleta o factura electrónica).
+// Muestra los productos, importes, detalles adicionales (adelantos/observaciones) y aviso claro
+// de que no tiene validez como comprobante tributario.
+import Base from '../../../layouts/Base.astro';
+import { IGV_PORCENTAJE } from '../../../lib/calculos.ts';
+import { formatoPrecio } from '../../../lib/cliente/api.ts';
+import { NOMBRE_TIPO } from '../../../lib/comprobantes.ts';
+import { emisorConfigurado } from '../../../lib/server/configuracion.ts';
+import { ESTADOS_VIGENTES, comprobantesDeVenta } from '../../../lib/server/repositorios/comprobantes.ts';
+import { obtenerVenta } from '../../../lib/server/repositorios/ventas.ts';
+
+const venta = obtenerVenta(Number(Astro.params.id));
+if (!venta) Astro.response.status = 404;
+
+const formato = Astro.url.searchParams.get('formato') === 'ticket' ? 'ticket' : 'a4';
+const imprimirAlCargar = Astro.url.searchParams.get('imprimir') === '1';
+const emisor = emisorConfigurado();
+const vigente = venta
+  ? comprobantesDeVenta(venta.id).find((c) => c.proveedor === 'apisunat' && ESTADOS_VIGENTES.includes(c.estado)) ?? null
+  : null;
+const numeroPedido = venta ? String(venta.id).padStart(6, '0') : '';
+---
+
+<Base titulo={venta ? `Constancia de Pedido N.° ${numeroPedido}` : 'Pedido no encontrado'} franja={false}>
+  <style>
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      @page {
+        margin: 12mm;
+      }
+    }
+  </style>
+
+  {
+    !venta ? (
+      <main class="mx-auto max-w-xl p-6">
+        <div class="tarjeta border-l-4 border-l-magenta" role="alert">
+          <p class="font-semibold">No se encontró el pedido.</p>
+          <a href="/ventas/historial" class="boton mt-4">Volver al historial</a>
+        </div>
+      </main>
+    ) : (
+      <main class="min-h-screen bg-papel p-4 print:bg-white print:p-0">
+        <div class="mx-auto mb-4 flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-tinta/10 bg-white px-4 py-3 print:hidden">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-imprimir" class="boton-acento" onclick="window.print()">
+              Imprimir constancia
+            </button>
+            <a
+              href={`/ventas/${venta.id}/constancia`}
+              class={formato === 'a4' ? 'boton' : 'boton-secundario'}
+            >
+              Formato A4
+            </a>
+            <a
+              href={`/ventas/${venta.id}/constancia?formato=ticket`}
+              class={formato === 'ticket' ? 'boton' : 'boton-secundario'}
+            >
+              Formato Ticket (80 mm)
+            </a>
+          </div>
+          <a href={`/ventas/${venta.id}`} class="boton-secundario">Volver a la venta</a>
+        </div>
+
+        <article
+          class={
+            formato === 'ticket'
+              ? 'mx-auto w-full max-w-[80mm] rounded-lg border border-tinta/15 bg-white p-4 text-xs leading-snug text-tinta shadow-sm print:max-w-full print:border-0 print:p-0 print:shadow-none'
+              : 'mx-auto w-full max-w-3xl rounded-2xl border border-tinta/12 bg-white p-8 text-sm text-tinta shadow-sm print:max-w-full print:rounded-none print:border-0 print:p-0 print:shadow-none'
+          }
+        >
+          <div class="franja-cmyk mb-4 h-1.5 rounded-full print:hidden"></div>
+
+          <header class="flex flex-wrap items-start justify-between gap-4 border-b border-tinta/15 pb-4">
+            <div class="min-w-0 flex-1">
+              <p class={formato === 'ticket' ? 'text-sm font-bold' : 'text-lg font-bold'}>
+                {emisor ? emisor.razonSocial : 'SIF-Print'}
+              </p>
+              {emisor && (
+                <>
+                  <p class="font-mono text-tinta/75">RUC: {emisor.ruc}</p>
+                  <p class="text-tinta/75">{emisor.direccion}</p>
+                </>
+              )}
+            </div>
+            <div
+              class={
+                formato === 'ticket'
+                  ? 'w-full rounded border border-tinta/25 px-3 py-2 text-center'
+                  : 'rounded-xl border-2 border-tinta px-5 py-3 text-center'
+              }
+            >
+              <p class="text-xs font-semibold tracking-wider text-tinta/70 uppercase">Constancia de Pedido</p>
+              <p class={formato === 'ticket' ? 'font-mono text-base font-bold' : 'font-mono text-xl font-bold'}>
+                N.° {numeroPedido}
+              </p>
+              <p class="text-[11px] text-tinta/60">Documento interno</p>
+            </div>
+          </header>
+
+          <p class="mt-3 rounded-lg bg-amarillo/20 px-3 py-1.5 text-center text-[11px] font-semibold text-amarillo-oscuro uppercase">
+            Documento interno de control · No válido como comprobante de pago
+          </p>
+
+          <dl class={formato === 'ticket' ? 'mt-3 space-y-1 border-b border-tinta/15 pb-3' : 'mt-4 grid gap-3 border-b border-tinta/15 pb-4 sm:grid-cols-2'}>
+            <div>
+              <dt class="text-tinta/60">Cliente</dt>
+              <dd class="font-semibold break-words">
+                {venta.clienteNombre}
+                <span class="block font-mono font-normal text-tinta/75">{venta.clienteDocumento}</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Fecha y hora (Lima)</dt>
+              <dd class="font-medium tabular-nums">{venta.creadaEn}</dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Atendido por</dt>
+              <dd class="font-medium">{venta.vendedorNombre}</dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Método registrado</dt>
+              <dd class="font-medium">{venta.metodoPagoNombre}</dd>
+            </div>
+          </dl>
+
+          <div class="mt-4 overflow-x-auto">
+            <table class={formato === 'ticket' ? 'w-full text-left text-[11px]' : 'tabla'}>
+              <thead>
+                <tr class="border-b border-tinta/15">
+                  <th class="py-1.5 pr-2">Descripción</th>
+                  <th class="py-1.5 px-1 text-right">Cant.</th>
+                  <th class="py-1.5 px-1 text-right">P.U.</th>
+                  <th class="py-1.5 pl-2 text-right">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {venta.lineas.map((linea) => (
+                  <tr class="border-b border-tinta/8">
+                    <td class="py-1.5 pr-2">
+                      <span class="font-medium">{linea.nombre}</span>
+                      <span class="block font-mono text-[10px] text-tinta/55">{linea.sku}</span>
+                    </td>
+                    <td class="py-1.5 px-1 text-right tabular-nums">{linea.cantidad}</td>
+                    <td class="py-1.5 px-1 text-right tabular-nums">{formatoPrecio(linea.precioUnitarioCentimos)}</td>
+                    <td class="py-1.5 pl-2 text-right font-semibold tabular-nums">{formatoPrecio(linea.importeCentimos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <dl class={formato === 'ticket' ? 'mt-3 space-y-1 border-t border-tinta/15 pt-2' : 'mt-4 ml-auto max-w-xs space-y-1.5'}>
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">Subtotal (sin IGV)</dt>
+              <dd class="tabular-nums">{formatoPrecio(venta.valorVentaCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">IGV incluido ({IGV_PORCENTAJE}%)</dt>
+              <dd class="tabular-nums">{formatoPrecio(venta.igvCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4 border-t border-tinta/15 pt-1.5 font-bold">
+              <dt>Total del pedido</dt>
+              <dd class="tabular-nums">{formatoPrecio(venta.totalCentimos)}</dd>
+            </div>
+          </dl>
+
+          <section class="mt-4 rounded-xl border border-tinta/20 bg-papel/45 p-3 print:bg-white">
+            <h2 class="text-xs font-bold tracking-wide text-tinta/75 uppercase">
+              Detalles Adicionales (adelantos / indicaciones)
+            </h2>
+            <p class="mt-1 whitespace-pre-wrap break-words">
+              {venta.detallesAdicionales ?? 'Sin anotaciones adicionales.'}
+            </p>
+          </section>
+
+          <footer class="mt-5 border-t border-dashed border-tinta/25 pt-3 text-center text-[11px] text-tinta/70">
+            {vigente ? (
+              <p>
+                Comprobante electrónico asociado: <strong>{NOMBRE_TIPO[vigente.tipo]} {vigente.numero}</strong>.
+              </p>
+            ) : (
+              <p>
+                Presente esta constancia al acercarse a recoger su pedido. La boleta o factura electrónica se emitirá al
+                cancelar el importe total.
+              </p>
+            )}
+            {formato === 'a4' && (
+              <div class="mt-10 grid grid-cols-2 gap-8 px-4 text-center text-xs text-tinta/65">
+                <div class="border-t border-tinta/35 pt-1.5">Firma / Sello de la imprenta</div>
+                <div class="border-t border-tinta/35 pt-1.5">Conformidad del cliente</div>
+              </div>
+            )}
+          </footer>
+        </article>
+
+        {imprimirAlCargar && (
+          <script is:inline>
+            window.addEventListener('load', () => window.print(), { once: true });
+          </script>
+        )}
+      </main>
+    )
+  }
+</Base>

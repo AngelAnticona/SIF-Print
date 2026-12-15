@@ -1,0 +1,23 @@
+---
+// HU004, HU005, HU0012: registro de una venta.
+import App from '../../layouts/App.astro';
+import RegistroVenta from '../../components/react/RegistroVenta.tsx';
+import { listarClientes } from '../../lib/server/repositorios/clientes.ts';
+import { umbralStockBajo } from '../../lib/server/configuracion.ts';
+import { listarMetodosPago } from '../../lib/server/repositorios/ventas.ts';
+
+const clientes = listarClientes().map(({ id, nombre, tipoDocumento, numeroDocumento }) => ({
+  id,
+  nombre,
+  tipoDocumento,
+  numeroDocumento,
+}));
+const metodos = listarMetodosPago();
+---
+
+<App titulo="Registrar venta" descripcion="Busca productos por SKU o nombre, selecciona el cliente y el método de pago, y confirma. Los precios incluyen IGV.">
+  <div class="mb-4 flex justify-end">
+    <a href="/ventas/historial" class="enlace text-sm">Ver ventas registradas y comprobantes →</a>
+  </div>
+  <RegistroVenta client:load clientes={clientes} metodos={metodos} umbralStockBajo={umbralStockBajo()} />
+</App>

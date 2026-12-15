@@ -1,11 +1,17 @@
 import type { APIRoute } from 'astro';
-import { ErrorDuplicado } from '../../lib/server/db/conexion.ts';
-import { errorValidacion, json, leerJson } from '../../lib/server/http.ts';
-import { buscarProductoPorSku, registrarProducto } from '../../lib/server/repositorios/productos.ts';
-import { normalizarSku, validarProducto } from '../../lib/server/validacion.ts';
+import { ErrorDuplicado } from '../../../lib/server/db/conexion.ts';
+import { errorValidacion, json, leerJson } from '../../../lib/server/http.ts';
+import { buscarProductoPorSku, registrarProducto, sugerirProductos } from '../../../lib/server/repositorios/productos.ts';
+import { normalizarSku, validarProducto } from '../../../lib/server/validacion.ts';
 
-// HU002: GET /api/productos?sku=XXX
+// GET /api/productos?q=texto — sugerencias por SKU o nombre mientras se escribe.
+// HU002: GET /api/productos?sku=XXX — búsqueda exacta por SKU.
 export const GET: APIRoute = ({ url }) => {
+  if (url.searchParams.has('q')) {
+    const texto = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+    return json(200, { productos: texto ? sugerirProductos(texto) : [] });
+  }
+
   const sku = normalizarSku(url.searchParams.get('sku'));
   if (!sku) return errorValidacion({ sku: 'Ingresa el SKU que deseas buscar.' });
 

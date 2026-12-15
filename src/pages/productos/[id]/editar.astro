@@ -1,0 +1,25 @@
+---
+// HU0014: edición de un producto existente.
+import App from '../../../layouts/App.astro';
+import FormularioProducto from '../../../components/react/FormularioProducto.tsx';
+import { obtenerProducto } from '../../../lib/server/repositorios/productos.ts';
+
+const producto = obtenerProducto(Number(Astro.params.id));
+if (!producto) Astro.response.status = 404;
+---
+
+<App titulo="Editar producto" descripcion={producto ? `Actualiza los datos de ${producto.nombre}. El SKU no cambia.` : undefined}>
+  {
+    producto ? (
+      <div class="tarjeta max-w-2xl">
+        <FormularioProducto client:load producto={producto} />
+      </div>
+    ) : (
+      <div class="tarjeta max-w-xl border-l-4 border-l-magenta" role="alert">
+        <p class="font-semibold">No se encontró el producto.</p>
+        <p class="mt-1 text-sm text-tinta/65">Es posible que ya no exista. Búscalo de nuevo en el catálogo.</p>
+        <a href="/productos" class="boton mt-4">Volver a productos</a>
+      </div>
+    )
+  }
+</App>

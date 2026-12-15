@@ -1,0 +1,121 @@
+---
+// HU0013: historial de ventas registradas, con filtro por fecha o rango de
+// fechas (fecha local, hora de Lima). Todo se lee de la base de datos. Desde
+// aquí se abre cada venta para ver su detalle o emitir su comprobante.
+import App from '../../layouts/App.astro';
+import EstadoComprobante from '../../components/EstadoComprobante.astro';
+import { formatoPrecio } from '../../lib/cliente/api.ts';
+import { NOMBRE_TIPO } from '../../lib/comprobantes.ts';
+import { fechaHoraLima } from '../../lib/server/apisunat/solicitud.ts';
+import { listarVentas, totalesVentas } from '../../lib/server/repositorios/ventas.ts';
+import { leerRangoFechas } from '../../lib/server/validacion.ts';
+
+const rango = leerRangoFechas(Astro.url.searchParams);
+const filtros = { desde: rango.desde, hasta: rango.hasta };
+const filtrado = Boolean(rango.desde);
+const LIMITE = 300;
+const ventas = listarVentas({ ...filtros, limite: LIMITE });
+const totales = totalesVentas(filtros);
+const hoy = fechaHoraLima().fecha;
+const periodo = !filtrado
+  ? 'Todas las ventas'
+  : rango.desde === rango.hasta
+    ? `Ventas del ${rango.desde}`
+    : `Ventas del ${rango.desde} al ${rango.hasta}`;
+---
+
+<App titulo="Historial de ventas" descripcion="Ventas registradas en el sistema. Filtra por fecha o rango y abre una venta para ver su detalle o emitir su comprobante.">
+  <form method="get" action="/ventas/historial" class="tarjeta mb-5 space-y-3" aria-label="Filtrar ventas por fecha">
+    <div class="flex flex-wrap items-end gap-3">
+      <div>
+        <label for="desde" class="etiqueta">Fecha (desde)</label>
+        <input id="desde" name="desde" type="date" class="entrada" max={hoy} value={rango.desde ?? Astro.url.searchParams.get('desde') ?? ''} />
+      </div>
+      <div>
+        <label for="hasta" class="etiqueta">Hasta <span class="font-normal text-tinta/50">(opcional)</span></label>
+        <input id="hasta" name="hasta" type="date" class="entrada" max={hoy} value={rango.desde !== rango.hasta ? rango.hasta : Astro.url.searchParams.get('hasta') ?? ''} />
+      </div>
+      <button type="submit" class="boton">Filtrar</button>
+      <a href={`/ventas/historial?desde=${hoy}`} class="boton-secundario">Hoy</a>
+      {filtrado && <a href="/ventas/historial" class="boton-secundario">Ver todas</a>}
+      <a href="/ventas" class="boton-acento ml-auto">Registrar venta</a>
+    </div>
+    <p class="text-xs text-tinta/55">Para una fecha específica, deja «Hasta» vacío. Las fechas y horas son de Lima.</p>
+    {rango.error && <p class="text-sm text-magenta" role="alert">{rango.error}</p>}
+  </form>
+
+  <section class="tarjeta overflow-hidden p-0 sm:p-0" aria-labelledby="titulo-ventas">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-5 sm:px-6">
+      <h2 id="titulo-ventas" class="font-semibold">{periodo}</h2>
+      <p class="text-sm text-tinta/70">
+        {totales.cantidad} {totales.cantidad === 1 ? 'venta' : 'ventas'} · total{' '}
+        <span class="font-semibold tabular-nums">{formatoPrecio(totales.totalCentimos)}</span>
+      </p>
+    </div>
+    {totales.cantidad > ventas.length && (
+      <p class="px-5 pt-1 text-xs text-tinta/60 sm:px-6">
+        Se muestran las {ventas.length} más recientes del periodo. Acota el rango de fechas para ver las demás.
+      </p>
+    )}
+    {
+      ventas.length === 0 ? (
+        <p class="px-5 py-5 text-sm text-tinta/65 sm:px-6">
+          {filtrado ? 'No hay ventas registradas en ese periodo.' : 'Todavía no hay ventas registradas.'}
+        </p>
+      ) : (
+        <div class="mt-3 overflow-x-auto">
+          <table class="tabla min-w-[56rem]">
+            <thead>
+              <tr>
+                <th class="pl-5 sm:pl-6">Venta</th>
+                <th>Cliente</th>
+                <th>Vendedor · pago</th>
+                <th class="text-right">Total</th>
+                <th>Comprobante</th>
+                <th class="pr-5 sm:pr-6"><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {ventas.map((v) => (
+                <tr>
+                  <td class="pl-5 whitespace-nowrap sm:pl-6">
+                    <span class="font-medium">N.° {v.id}</span>
+                    <span class="block text-xs tabular-nums text-tinta/55">{v.creadaEn}</span>
+                  </td>
+                  <td>
+                    {v.clienteNombre}
+                    <span class="block font-mono text-xs text-tinta/55">{v.clienteDocumento}</span>
+                  </td>
+                  <td>
+                    {v.vendedorNombre}
+                    <span class="block text-xs text-tinta/55">{v.metodoPagoNombre}</span>
+                  </td>
+                  <td class="text-right font-semibold tabular-nums">{formatoPrecio(v.totalCentimos)}</td>
+                  <td>
+                    {v.comprobante ? (
+                      <>
+                        <span class="block text-sm">
+                          {NOMBRE_TIPO[v.comprobante.tipo]} <span class="font-mono text-xs">{v.comprobante.numero}</span>
+                        </span>
+                        <span class="flex flex-wrap gap-1">
+                          <EstadoComprobante estado={v.comprobante.estado} anulacion={v.comprobante.anulacionEstado} />
+                        </span>
+                      </>
+                    ) : (
+                      <span class="text-sm text-tinta/55">Sin comprobante</span>
+                    )}
+                  </td>
+                  <td class="pr-5 text-right sm:pr-6">
+                    <a href={`/ventas/${v.id}`} class="enlace text-sm whitespace-nowrap">
+                      {v.comprobante ? 'Ver detalle' : 'Ver y emitir comprobante'}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</App>

@@ -1,10 +1,6 @@
 ---
-import App from '../../layouts/App.astro';
-import BuscadorProducto from '../../components/react/BuscadorProducto.tsx';
+// La búsqueda por SKU (HU002) ahora está dentro de «Productos». Se conserva esta
+// dirección para los enlaces antiguos y se redirige al catálogo.
+const sku = (Astro.url.searchParams.get('sku') ?? '').trim().slice(0, 100);
+return Astro.redirect(sku ? `/productos?q=${encodeURIComponent(sku)}` : '/productos');
 ---
-
-<App titulo="Buscar producto" descripcion="Ingresa el SKU para ver el nombre, el precio y la disponibilidad.">
-  <div class="tarjeta max-w-2xl">
-    <BuscadorProducto client:load />
-  </div>
-</App>

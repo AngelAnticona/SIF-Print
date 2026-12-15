@@ -1,0 +1,26 @@
+---
+// Actualizar datos del cliente.
+import App from '../../../layouts/App.astro';
+import FormularioCliente from '../../../components/react/FormularioCliente.tsx';
+import { contarVentasCliente, obtenerCliente } from '../../../lib/server/repositorios/clientes.ts';
+
+const cliente = obtenerCliente(Number(Astro.params.id));
+if (!cliente) Astro.response.status = 404;
+const ventasRegistradas = cliente ? contarVentasCliente(cliente.id) : 0;
+---
+
+<App titulo="Editar cliente" descripcion={cliente ? `Actualiza los datos de ${cliente.nombre}. Sus ventas registradas se conservan.` : undefined}>
+  {
+    cliente ? (
+      <div class="tarjeta max-w-2xl">
+        <FormularioCliente client:load cliente={cliente} ventasRegistradas={ventasRegistradas} />
+      </div>
+    ) : (
+      <div class="tarjeta max-w-xl border-l-4 border-l-magenta" role="alert">
+        <p class="font-semibold">No se encontró el cliente.</p>
+        <p class="mt-1 text-sm text-tinta/65">Es posible que ya no exista. Búscalo de nuevo en el listado.</p>
+        <a href="/clientes" class="boton mt-4">Volver a clientes</a>
+      </div>
+    )
+  }
+</App>

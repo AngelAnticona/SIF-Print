@@ -1,0 +1,23 @@
+---
+// Disponibilidad de un producto (HU002, HU009): marca de venta y unidades en stock.
+import { umbralStockBajo } from '../lib/server/configuracion.ts';
+
+interface Props {
+  disponible: boolean;
+  stock: number;
+}
+const { disponible, stock } = Astro.props;
+const bajo = stock > 0 && stock <= umbralStockBajo();
+---
+
+{
+  !disponible ? (
+    <span class="insignia bg-tinta/10 text-tinta/70">No disponible</span>
+  ) : stock === 0 ? (
+    <span class="insignia bg-magenta/10 text-magenta-oscuro">Sin stock</span>
+  ) : bajo ? (
+    <span class="insignia bg-amarillo/25 text-amarillo-oscuro">Stock bajo · {stock} u.</span>
+  ) : (
+    <span class="insignia bg-emerald-100 text-emerald-900">Disponible · {stock} u.</span>
+  )
+}

@@ -1,0 +1,215 @@
+---
+// HU009: stock disponible de cada producto, productos con stock bajo y
+// movimientos de stock (ventas e ingresos).
+import App from '../../layouts/App.astro';
+import Disponibilidad from '../../components/Disponibilidad.astro';
+import CorregirIngreso from '../../components/react/CorregirIngreso.tsx';
+import RevertirIngreso from '../../components/react/RevertirIngreso.tsx';
+import { PERMISOS } from '../../lib/server/auth/permisos.ts';
+import { umbralStockBajo } from '../../lib/server/configuracion.ts';
+import { esStockBajo, listarInventario, listarMovimientos } from '../../lib/server/repositorios/inventario.ts';
+
+const busqueda = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const soloBajo = Astro.url.searchParams.get('bajo') === '1';
+const productos = listarInventario(busqueda, soloBajo);
+const movimientos = listarMovimientos(30, busqueda);
+const umbral = umbralStockBajo();
+const puedeIngresar = Astro.locals.usuario!.permisos.includes(PERMISOS.inventarioIngresar);
+// La acción se oculta sin el permiso, pero quien decide es el servidor (middleware y repositorio).
+const puedeRevertir = Astro.locals.usuario!.permisos.includes(PERMISOS.inventarioRevertir);
+const puedeCorregir = Astro.locals.usuario!.permisos.includes(PERMISOS.inventarioCorregir);
+const conAcciones = puedeRevertir || puedeCorregir;
+const filtrado = busqueda !== '' || soloBajo;
+---
+
+<App titulo="Inventario" descripcion={`Stock disponible por producto. Se considera stock bajo con ${umbral} unidades o menos.`}>
+  <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <form method="get" action="/inventario" role="search" class="w-full sm:max-w-xl">
+      <label for="q" class="etiqueta">Buscar por SKU o nombre</label>
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="q" name="q" type="search" class="entrada min-w-0 flex-1" maxlength="100" autocomplete="off" value={busqueda} />
+        <button type="submit" class="boton shrink-0">Buscar</button>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="bajo" value="1" checked={soloBajo} class="size-4 accent-cian-oscuro" />
+          Solo stock bajo
+        </label>
+      </div>
+    </form>
+    {puedeIngresar && <a href="/inventario/ingreso" class="boton-acento shrink-0">Registrar ingreso</a>}
+  </div>
+
+  {
+    filtrado && (
+      <p class="mb-4 text-sm text-tinta/65" role="status">
+        {productos.length === 1 ? '1 producto' : `${productos.length} productos`}
+        {soloBajo && ' con stock bajo'}
+        {busqueda && <> para «{busqueda}»</>}. <a href="/inventario" class="enlace">Ver todo</a>
+      </p>
+    )
+  }
+
+  <section class="tarjeta overflow-hidden p-0 sm:p-0" aria-labelledby="titulo-stock">
+    <h2 id="titulo-stock" class="px-5 pt-5 font-semibold sm:px-6">Stock por producto</h2>
+    {
+      productos.length === 0 ? (
+        <p class="px-5 py-5 text-sm text-tinta/65 sm:px-6">
+          {filtrado ? 'Ningún producto coincide con el filtro.' : 'Todavía no hay productos registrados.'}
+        </p>
+      ) : (
+        <div class="mt-3 overflow-x-auto">
+          <table class="tabla min-w-[36rem]">
+            <thead>
+              <tr>
+                <th class="pl-5 sm:pl-6">SKU</th>
+                <th>Producto</th>
+                <th class="text-right">Stock</th>
+                <th>Estado</th>
+                {puedeIngresar && <th class="pr-5 sm:pr-6"><span class="sr-only">Acciones</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {productos.map((producto) => (
+                <tr class:list={[esStockBajo(producto, umbral) && 'bg-amarillo/6']}>
+                  <td class="pl-5 font-mono text-xs text-tinta/60 sm:pl-6">{producto.sku}</td>
+                  <td class="font-medium">{producto.nombre}</td>
+                  <td class="text-right text-base font-bold tabular-nums">{producto.stock}</td>
+                  <td>
+                    <Disponibilidad disponible={producto.disponible} stock={producto.stock} />
+                  </td>
+                  {puedeIngresar && (
+                    <td class="pr-5 text-right sm:pr-6">
+                      <a href={`/inventario/ingreso?producto=${producto.id}`} class="enlace text-sm whitespace-nowrap">
+                        + Ingreso
+                      </a>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="tarjeta mt-6 overflow-hidden p-0 sm:p-0" aria-labelledby="titulo-movimientos">
+    <h2 id="titulo-movimientos" class="px-5 pt-5 font-semibold sm:px-6">Últimos movimientos de stock</h2>
+    {
+      movimientos.length === 0 ? (
+        <p class="px-5 py-5 text-sm text-tinta/65 sm:px-6">
+          Todavía no hay movimientos{busqueda && ' para esta búsqueda'}. Se registran con cada venta confirmada y cada
+          ingreso de stock.
+        </p>
+      ) : (
+        <div class="mt-3 overflow-x-auto">
+          <table class="tabla min-w-[56rem]">
+            <thead>
+              <tr>
+                <th class="pl-5 sm:pl-6">Fecha</th>
+                <th>Producto</th>
+                <th>Tipo</th>
+                <th class="text-right">Cantidad</th>
+                <th class="text-right">Stock</th>
+                <th>Usuario</th>
+                <th class:list={[!conAcciones && 'pr-5 sm:pr-6']}>Motivo</th>
+                {conAcciones && <th class="pr-5 sm:pr-6"><span class="sr-only">Acciones</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {movimientos.map((m) => (
+                <tr>
+                  <td class="pl-5 whitespace-nowrap tabular-nums text-tinta/70 sm:pl-6">
+                    {m.creadoEn}
+                    <span class="block text-xs text-tinta/50">N.° {m.id}</span>
+                  </td>
+                  <td>
+                    <span class="font-medium">{m.productoNombre}</span>
+                    <span class="block font-mono text-xs text-tinta/55">{m.sku}</span>
+                  </td>
+                  <td>
+                    {m.tipo === 'ingreso' && <span class="insignia bg-cian/15 text-cian-oscuro">Ingreso</span>}
+                    {m.tipo === 'venta' && <span class="insignia bg-magenta/10 text-magenta-oscuro">Venta</span>}
+                    {m.tipo === 'reversion' && (
+                      <span class="insignia bg-amarillo/25 text-amarillo-oscuro">Reversión</span>
+                    )}
+                    {m.tipo === 'ajuste' && (
+                      <span class="insignia bg-tinta/10 text-tinta/75">Ajuste por corrección</span>
+                    )}
+                    {m.revertidoPorId !== null && (
+                      <span class="mt-1 block text-xs text-tinta/60">Revertido (N.° {m.revertidoPorId})</span>
+                    )}
+                    {m.movimientoRevertidoId !== null && (
+                      <span class="mt-1 block text-xs text-tinta/60">De ingreso N.° {m.movimientoRevertidoId}</span>
+                    )}
+                    {m.movimientoCorregidoId !== null && (
+                      <span class="mt-1 block text-xs text-tinta/60">
+                        Ingreso N.° {m.movimientoCorregidoId}: {m.cantidadAnterior} → {m.cantidadCorregida} u.
+                      </span>
+                    )}
+                    {m.tipo === 'ingreso' && m.correcciones > 0 && (
+                      <span class="mt-1 block text-xs text-tinta/60">
+                        Corregido a {m.cantidadVigente} u.
+                        {m.correcciones > 1 && ` (${m.correcciones} correcciones)`}
+                      </span>
+                    )}
+                  </td>
+                  <td
+                    class:list={[
+                      'text-right font-semibold tabular-nums',
+                      m.stockResultante > m.stockAnterior ? 'text-cian-oscuro' : 'text-magenta-oscuro',
+                    ]}
+                  >
+                    {m.stockResultante > m.stockAnterior ? '+' : '−'}
+                    {m.cantidad}
+                  </td>
+                  <td class="text-right whitespace-nowrap tabular-nums text-tinta/70">
+                    {m.stockAnterior} → {m.stockResultante}
+                  </td>
+                  <td class="whitespace-nowrap">{m.usuarioNombre}</td>
+                  <td class:list={[!conAcciones && 'pr-5 sm:pr-6']}>{m.motivo}</td>
+                  {conAcciones && (
+                    <td class="pr-5 text-right sm:pr-6">
+                      {/* Solo ingresos manuales sin revertir; nunca ventas, reversiones ni ajustes. */}
+                      {m.tipo === 'ingreso' && m.revertidoPorId === null && (
+                        <div class="flex flex-col items-end gap-1">
+                          {/* Revertir: anula el ingreso completo si el stock lo permite. */}
+                          {puedeRevertir && (
+                            <RevertirIngreso
+                              client:visible
+                              movimientoId={m.id}
+                              productoId={m.productoId}
+                              productoNombre={m.productoNombre}
+                              sku={m.sku}
+                              cantidad={m.cantidadVigente ?? m.cantidad}
+                              motivoOriginal={m.motivo}
+                              fecha={m.creadoEn}
+                              stockActual={m.stockActualProducto}
+                            />
+                          )}
+                          {/* Corregir: ajusta solo la diferencia de cantidad, aunque haya ventas posteriores. */}
+                          {puedeCorregir && (
+                            <CorregirIngreso
+                              client:visible
+                              movimientoId={m.id}
+                              productoNombre={m.productoNombre}
+                              sku={m.sku}
+                              cantidadOriginal={m.cantidad}
+                              cantidadVigente={m.cantidadVigente ?? m.cantidad}
+                              correcciones={m.correcciones}
+                              fecha={m.creadoEn}
+                              stockActual={m.stockActualProducto}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</App>

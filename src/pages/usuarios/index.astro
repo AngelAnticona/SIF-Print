@@ -16,16 +16,16 @@ const propioId = Astro.locals.usuario!.id;
           <div class="min-w-0">
             <p class="font-semibold">
               {usuario.nombre}
-              {usuario.id === propioId && <span class="font-normal text-black/50"> (tú)</span>}
+              {usuario.id === propioId && <span class="font-normal text-tinta/50"> (tú)</span>}
             </p>
-            <p class="truncate text-sm text-black/60">{usuario.correo}</p>
+            <p class="truncate text-sm text-tinta/60">{usuario.correo}</p>
           </div>
           <div class="flex items-center gap-2">
             <span class="insignia bg-cian/15 text-cian-oscuro">{usuario.rolNombre}</span>
             {usuario.activo ? (
               <span class="insignia bg-emerald-100 text-emerald-900">Activo</span>
             ) : (
-              <span class="insignia bg-black/10 text-black/70">Inactivo</span>
+              <span class="insignia bg-tinta/10 text-tinta/70">Inactivo</span>
             )}
             <a href={`/usuarios/${usuario.id}`} class="enlace ml-2 text-sm" aria-label={`Editar a ${usuario.nombre}`}>
               Editar

@@ -1,0 +1,162 @@
+---
+// Comprobantes electrónicos: listado con filtros (HU0011, HU008). Incluye los
+// emitidos con APISUNAT (ambiente de pruebas) y los registros del simulador
+// anterior, cada uno con su origen. Los filtros se validan en el servidor.
+import App from '../../layouts/App.astro';
+import EstadoComprobante from '../../components/EstadoComprobante.astro';
+import { formatoPrecio } from '../../lib/cliente/api.ts';
+import { ETIQUETA_ESTADO, NOMBRE_TIPO } from '../../lib/comprobantes.ts';
+import { listarComprobantes, type FiltrosComprobantes } from '../../lib/server/repositorios/comprobantes.ts';
+import { leerRangoFechas } from '../../lib/server/validacion.ts';
+import type { EstadoComprobante as Estado, ProveedorComprobante } from '../../lib/tipos.ts';
+
+const q = Astro.url.searchParams;
+const texto = (clave: string) => (q.get(clave) ?? '').trim().slice(0, 100);
+const estado = (Object.keys(ETIQUETA_ESTADO) as Estado[]).find((e) => e === q.get('estado'));
+const ANULACION = { anulado: 'Anulados', en_curso: 'Anulación pendiente o por verificar', ninguna: 'Sin anular' } as const;
+const anulacion = (Object.keys(ANULACION) as (keyof typeof ANULACION)[]).find((a) => a === q.get('anulacion'));
+const ORIGEN: Record<ProveedorComprobante, string> = {
+  apisunat: 'APISUNAT (pruebas)',
+  'simulador-local': 'Simulador anterior',
+};
+const proveedor = (Object.keys(ORIGEN) as ProveedorComprobante[]).find((p) => p === q.get('origen'));
+const rango = leerRangoFechas(q);
+const documento = texto('documento').replace(/\D/g, '').slice(0, 11);
+const filtros: FiltrosComprobantes = {
+  numero: texto('numero') || undefined,
+  cliente: texto('cliente') || undefined,
+  documento: documento || undefined,
+  desde: rango.desde,
+  hasta: rango.hasta,
+  estado,
+  anulacion,
+  proveedor,
+};
+const hayFiltros = Object.values(filtros).some((v) => v !== undefined);
+const LIMITE = 200;
+const comprobantes = listarComprobantes({ ...filtros, limite: LIMITE });
+---
+
+<App titulo="Comprobantes" descripcion="Historial de boletas y facturas: emitidas con APISUNAT (ambiente de pruebas, sin validez tributaria) y registros del simulador anterior.">
+  <form method="get" action="/comprobantes" class="tarjeta mb-5 space-y-4" aria-label="Filtros de comprobantes">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <label for="numero" class="etiqueta">Número</label>
+        <input id="numero" name="numero" class="entrada font-mono" placeholder="B001-1" maxlength="20" value={filtros.numero ?? ''} />
+      </div>
+      <div>
+        <label for="cliente" class="etiqueta">Cliente</label>
+        <input id="cliente" name="cliente" class="entrada" placeholder="Nombre o razón social" maxlength="100" value={filtros.cliente ?? ''} />
+      </div>
+      <div>
+        <label for="documento" class="etiqueta">DNI / RUC</label>
+        <input id="documento" name="documento" class="entrada font-mono" inputmode="numeric" maxlength="11" value={filtros.documento ?? ''} />
+      </div>
+      <div>
+        <label for="estado" class="etiqueta">Estado</label>
+        <select id="estado" name="estado" class="entrada">
+          <option value="">Todos</option>
+          {
+            Object.entries(ETIQUETA_ESTADO).map(([clave, etiqueta]) => (
+              <option value={clave} selected={clave === estado}>
+                {etiqueta}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+      <div>
+        <label for="desde" class="etiqueta">Fecha de emisión desde</label>
+        <input id="desde" name="desde" type="date" class="entrada" value={rango.desde ?? q.get('desde') ?? ''} />
+      </div>
+      <div>
+        <label for="hasta" class="etiqueta">Hasta</label>
+        <input id="hasta" name="hasta" type="date" class="entrada" value={rango.hasta ?? q.get('hasta') ?? ''} />
+      </div>
+      <div>
+        <label for="anulacion" class="etiqueta">Anulación</label>
+        <select id="anulacion" name="anulacion" class="entrada">
+          <option value="">Todas</option>
+          {Object.entries(ANULACION).map(([clave, etiqueta]) => <option value={clave} selected={clave === anulacion}>{etiqueta}</option>)}
+        </select>
+      </div>
+      <div>
+        <label for="origen" class="etiqueta">Origen</label>
+        <select id="origen" name="origen" class="entrada">
+          <option value="">Todos</option>
+          {Object.entries(ORIGEN).map(([clave, etiqueta]) => <option value={clave} selected={clave === proveedor}>{etiqueta}</option>)}
+        </select>
+      </div>
+    </div>
+    {rango.error && <p class="text-sm text-magenta" role="alert">{rango.error}</p>}
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="submit" class="boton">Filtrar</button>
+      {hayFiltros && <a href="/comprobantes" class="boton-secundario">Limpiar filtros</a>}
+      <span class="text-xs text-tinta/55">Para un solo día, indica solo «desde». La fecha es la de emisión (hora de Lima).</span>
+      <a href="/ventas/historial" class="boton-acento ml-auto shrink-0">Emitir desde una venta</a>
+    </div>
+  </form>
+
+  <section class="tarjeta overflow-hidden p-0 sm:p-0" aria-labelledby="titulo-lista">
+    <h2 id="titulo-lista" class="px-5 pt-5 font-semibold sm:px-6">
+      Comprobantes <span class="font-normal text-tinta/55">({comprobantes.length}{comprobantes.length === LIMITE ? '+' : ''})</span>
+    </h2>
+    {comprobantes.length === LIMITE && (
+      <p class="px-5 pt-1 text-xs text-tinta/60 sm:px-6">Se muestran los {LIMITE} más recientes. Usa los filtros para acotar la búsqueda.</p>
+    )}
+    {
+      comprobantes.length === 0 ? (
+        <p class="px-5 py-5 text-sm text-tinta/65 sm:px-6">
+          {hayFiltros ? 'No hay comprobantes que coincidan con los filtros.' : 'Todavía no se ha emitido ningún comprobante.'}
+        </p>
+      ) : (
+        <div class="mt-3 overflow-x-auto">
+          <table class="tabla min-w-[56rem]">
+            <thead>
+              <tr>
+                <th class="pl-5 sm:pl-6">Número</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th class="text-right">Total</th>
+                <th>Estado</th>
+                <th class="pr-5 sm:pr-6"><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {comprobantes.map((c) => (
+                <tr>
+                  <td class="pl-5 sm:pl-6">
+                    <span class="font-mono">{c.numero}</span>
+                    <span class="block text-xs text-tinta/55">
+                      {NOMBRE_TIPO[c.tipo]} · {ORIGEN[c.proveedor]}
+                    </span>
+                  </td>
+                  <td class="whitespace-nowrap tabular-nums">
+                    {c.fechaEmision ?? c.creadoEn.slice(0, 10)}
+                    <span class="block text-xs text-tinta/55">Venta N.° {c.ventaId}</span>
+                  </td>
+                  <td>
+                    {c.clienteNombre}
+                    <span class="block font-mono text-xs text-tinta/55">{c.clienteDocumento}</span>
+                  </td>
+                  <td class="text-right font-semibold tabular-nums">{formatoPrecio(c.totalCentimos)}</td>
+                  <td>
+                    <span class="flex flex-wrap gap-1">
+                      <EstadoComprobante estado={c.estado} proveedor={c.proveedor} anulacion={c.anulacionEstado} />
+                    </span>
+                    {c.motivoEstado && <span class="mt-1 block max-w-64 text-xs text-tinta/60">{c.motivoEstado}</span>}
+                  </td>
+                  <td class="pr-5 text-right sm:pr-6">
+                    <a href={`/comprobantes/${c.id}`} class="enlace text-sm whitespace-nowrap">
+                      Ver detalle
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</App>

@@ -1,0 +1,488 @@
+---
+// Detalle de un comprobante electrónico (HU006, HU007, HU0011) y su validación
+// en APISUNAT (HU008), descarga e impresión del PDF real (HU0011) y anulación
+// (HU0015). Se muestran solo los datos, estados y enlaces que devolvió
+// APISUNAT. El detalle técnico (respuestas completas) es para quien revisa la
+// validación (permiso `comprobantes.validar`).
+import App from '../../layouts/App.astro';
+import EstadoComprobante from '../../components/EstadoComprobante.astro';
+import ConsultarComprobante from '../../components/react/ConsultarComprobante.tsx';
+import DocumentoPdf from '../../components/react/DocumentoPdf.tsx';
+import AnularComprobante from '../../components/react/AnularComprobante.tsx';
+import { formatoPrecio } from '../../lib/cliente/api.ts';
+import { IGV_PORCENTAJE } from '../../lib/calculos.ts';
+import {
+  AYUDA_ANULACION,
+  AYUDA_ESTADO,
+  ETIQUETA_ANULACION,
+  NOMBRE_AMBIENTE,
+  NOMBRE_MECANISMO,
+  NOMBRE_TIPO,
+  etiquetaEstado,
+} from '../../lib/comprobantes.ts';
+import { PLAZO_ANULACION_DIAS, motivoNoElegible } from '../../lib/server/repositorios/anulaciones.ts';
+import { PERMISOS } from '../../lib/server/auth/permisos.ts';
+import { obtenerComprobante } from '../../lib/server/repositorios/comprobantes.ts';
+
+const comprobante = obtenerComprobante(Number(Astro.params.id));
+if (!comprobante) Astro.response.status = 404;
+const permisos = Astro.locals.usuario!.permisos;
+const puedeConsultar = permisos.includes(PERMISOS.comprobantesEmitir);
+const verTecnico = permisos.includes(PERMISOS.comprobantesValidar);
+const emitido = Astro.url.searchParams.get('emitido') === '1';
+const esApisunat = comprobante?.proveedor === 'apisunat';
+const consultable =
+  esApisunat &&
+  !comprobante.enCurso &&
+  (comprobante.estado === 'pendiente' || comprobante.estado === 'sin_respuesta' || comprobante.estado === 'enviando');
+const puedeAnular = permisos.includes(PERMISOS.comprobantesAnular);
+const anulacionVigente = comprobante?.anulaciones.find((a) => a.estado !== 'rechazada') ?? null;
+const ultimaAnulacion = comprobante?.anulaciones[0] ?? null;
+const noElegible = comprobante
+  ? motivoNoElegible({
+      proveedor: comprobante.proveedor,
+      estado: comprobante.estado,
+      tipo: comprobante.tipo,
+      numero: comprobante.numero,
+      fechaEmision: comprobante.fechaEmision,
+    })
+  : null;
+const RESULTADO_ANULACION: Record<string, string> = {
+  pendiente: 'Pendiente',
+  aceptada: 'Aceptada en pruebas',
+  rechazada: 'No aceptada',
+  sin_respuesta: 'Sin respuesta',
+  consultado: 'Consulta respondida',
+  error: 'Error',
+};
+const NOMBRE_PDF: Record<string, string> = { a4: 'PDF A4', ticket: 'PDF ticket' };
+const OPERACION = { emision: 'Emisión', consulta: 'Consulta' };
+const RESULTADO: Record<string, string> = {
+  pendiente: 'Pendiente',
+  aceptado: 'Aceptado en pruebas',
+  rechazado: 'Rechazado',
+  error: 'Solicitud no procesada',
+  sin_respuesta: 'Sin respuesta',
+  no_registrado: 'No registrado en APISUNAT',
+};
+const recursos = comprobante
+  ? [
+      ...Object.entries(comprobante.pdf).map(([formato, url]) => ({ etiqueta: NOMBRE_PDF[formato] ?? `PDF ${formato}`, url })),
+      ...(comprobante.xmlUrl ? [{ etiqueta: 'XML', url: comprobante.xmlUrl }] : []),
+      ...(comprobante.cdrUrl ? [{ etiqueta: 'CDR', url: comprobante.cdrUrl }] : []),
+    ]
+  : [];
+---
+
+<App
+  titulo={comprobante ? `${NOMBRE_TIPO[comprobante.tipo]} ${comprobante.numero}` : 'Comprobante no encontrado'}
+  descripcion={comprobante ? `Venta N.° ${comprobante.ventaId} · ${comprobante.clienteNombre}` : undefined}
+>
+  {
+    !comprobante ? (
+      <div class="tarjeta max-w-xl border-l-4 border-l-magenta" role="alert">
+        <p class="font-semibold">No se encontró el comprobante.</p>
+        <a href="/comprobantes" class="boton mt-4">Volver a comprobantes</a>
+      </div>
+    ) : (
+      <div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <article class="tarjeta space-y-5" aria-labelledby="titulo-comprobante">
+          {emitido && comprobante.estado !== 'error' && (
+            <p class="rounded-lg bg-cian/10 px-4 py-2 text-sm text-cian-oscuro" role="status">
+              Solicitud enviada a APISUNAT. Estado recibido: {etiquetaEstado(comprobante.estado)}.
+            </p>
+          )}
+
+          <header class="flex flex-col gap-4 sm:flex-row sm:justify-between">
+            <div class="text-sm">
+              <p class="text-base font-bold">{comprobante.emisorRazonSocial}</p>
+              <p>RUC {comprobante.emisorRuc}</p>
+              <p class="text-tinta/70">{comprobante.emisorDireccion}</p>
+            </div>
+            <div class="rounded-lg border-2 border-tinta/20 px-4 py-3 text-center sm:min-w-56">
+              <p class="text-xs text-tinta/60">RUC {comprobante.emisorRuc}</p>
+              <h2 id="titulo-comprobante" class="font-bold uppercase">
+                {NOMBRE_TIPO[comprobante.tipo]}
+              </h2>
+              <p class="mt-1 font-mono text-lg">{comprobante.numero}</p>
+            </div>
+          </header>
+
+          <dl class="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt class="text-tinta/60">{comprobante.tipo === 'factura' ? 'Razón social' : 'Cliente'}</dt>
+              <dd class="font-medium break-words">{comprobante.clienteNombre}</dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">{comprobante.clienteTipoDocumento}</dt>
+              <dd class="font-mono">{comprobante.clienteNumeroDocumento}</dd>
+            </div>
+            {comprobante.clienteDireccion && (
+              <div>
+                <dt class="text-tinta/60">Dirección</dt>
+                <dd>{comprobante.clienteDireccion}</dd>
+              </div>
+            )}
+            <div>
+              <dt class="text-tinta/60">Fecha de emisión</dt>
+              <dd class="tabular-nums">
+                {comprobante.fechaEmision ? `${comprobante.fechaEmision} ${comprobante.horaEmision ?? ''}` : comprobante.creadoEn}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Venta</dt>
+              <dd>
+                <a href={`/ventas/${comprobante.ventaId}`} class="enlace">
+                  N.° {comprobante.ventaId}
+                </a>{' '}
+                · {comprobante.ventaCreadaEn}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-tinta/60">Moneda · Método de pago</dt>
+              <dd>Soles ({comprobante.moneda}) · {comprobante.metodoPagoNombre}</dd>
+            </div>
+          </dl>
+
+          <div class="overflow-x-auto">
+            <table class="tabla min-w-[30rem]">
+              <thead>
+                <tr>
+                  <th class="text-right">Cant.</th>
+                  <th>Descripción</th>
+                  <th class="text-right">P. unit. (IGV incl.)</th>
+                  <th class="text-right">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comprobante.lineas.map((linea) => (
+                  <tr>
+                    <td class="text-right tabular-nums">{linea.cantidad}</td>
+                    <td>
+                      {linea.nombre}
+                      <span class="block font-mono text-xs text-tinta/55">{linea.sku}</span>
+                    </td>
+                    <td class="text-right tabular-nums">{formatoPrecio(linea.precioUnitarioCentimos)}</td>
+                    <td class="text-right font-medium tabular-nums">{formatoPrecio(linea.importeCentimos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <dl class="ml-auto max-w-xs space-y-1.5 text-sm">
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">Op. gravada (base imponible)</dt>
+              <dd class="tabular-nums">{formatoPrecio(comprobante.valorVentaCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-tinta/65">IGV ({IGV_PORCENTAJE}%) incluido</dt>
+              <dd class="tabular-nums">{formatoPrecio(comprobante.igvCentimos)}</dd>
+            </div>
+            <div class="flex justify-between gap-4 border-t border-tinta/10 pt-2 text-base">
+              <dt class="font-semibold">Importe total</dt>
+              <dd class="font-bold tabular-nums">{formatoPrecio(comprobante.totalCentimos)}</dd>
+            </div>
+          </dl>
+
+          <section class="rounded-lg border border-tinta/10 px-4 py-3 text-sm" aria-labelledby="titulo-estado">
+            <h2 id="titulo-estado" class="sr-only">Estado</h2>
+            <p class="flex flex-wrap items-center gap-2">
+              <span class="text-tinta/60">Estado:</span>
+              <EstadoComprobante
+                estado={comprobante.estado}
+                proveedor={comprobante.proveedor}
+                anulacion={comprobante.anulacionEstado}
+              />
+            </p>
+            {esApisunat ? (
+              <p class="mt-1 text-tinta/70">{AYUDA_ESTADO[comprobante.estado]}</p>
+            ) : (
+              <p class="mt-1 text-tinta/70">Registro del simulador usado antes de la integración. No existe en APISUNAT.</p>
+            )}
+            {comprobante.motivoEstado && (
+              <p class="mt-1">
+                <span class="text-tinta/60">Motivo:</span> {comprobante.motivoEstado}
+              </p>
+            )}
+            {comprobante.respondidoEn && <p class="mt-1 text-tinta/60">Respuesta recibida: {comprobante.respondidoEn}</p>}
+            {recursos.length > 0 && (
+              <p class="mt-3 flex flex-wrap gap-2">
+                {recursos.map((r) => (
+                  <a href={r.url} class="boton-secundario px-3 py-1.5 text-sm" target="_blank" rel="noopener noreferrer">
+                    {r.etiqueta}
+                  </a>
+                ))}
+              </p>
+            )}
+          </section>
+        </article>
+
+        <aside class="space-y-4">
+          <section class="tarjeta space-y-3" aria-labelledby="titulo-pdf">
+            <h2 id="titulo-pdf" class="font-semibold">PDF del comprobante</h2>
+            {esApisunat ? (
+              <DocumentoPdf
+                client:load
+                comprobanteId={comprobante.id}
+                numero={comprobante.numero}
+                formatos={Object.keys(comprobante.pdf)}
+              />
+            ) : (
+              <p class="rounded-lg border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Registro del simulador anterior: no tiene PDF de APISUNAT. No se puede descargar ni imprimir.
+              </p>
+            )}
+          </section>
+
+          {esApisunat && (puedeAnular || comprobante.anulaciones.length > 0) && (
+            <section class="tarjeta space-y-3" aria-labelledby="titulo-anulacion">
+              <h2 id="titulo-anulacion" class="font-semibold">Anulación</h2>
+              {ultimaAnulacion && (
+                <div class="space-y-1 text-sm">
+                  <p class="font-medium">{ETIQUETA_ANULACION[ultimaAnulacion.estado]}</p>
+                  <p class="text-tinta/70">{AYUDA_ANULACION[ultimaAnulacion.estado]}</p>
+                  {ultimaAnulacion.mensajeProveedor && (
+                    <p class="break-words">
+                      <span class="text-tinta/60">Respuesta de APISUNAT:</span> {ultimaAnulacion.mensajeProveedor}
+                    </p>
+                  )}
+                  <p class="text-xs text-tinta/55">
+                    Solicitada por {ultimaAnulacion.usuarioNombre} el {ultimaAnulacion.creadoEn} · motivo: {ultimaAnulacion.motivo}
+                  </p>
+                </div>
+              )}
+              {puedeAnular && (
+                <AnularComprobante
+                  client:load
+                  comprobanteId={comprobante.id}
+                  numero={comprobante.numero}
+                  tipo={comprobante.tipo}
+                  clienteNombre={comprobante.clienteNombre}
+                  totalCentimos={comprobante.totalCentimos}
+                  fechaEmision={comprobante.fechaEmision}
+                  noElegible={noElegible}
+                  vigente={
+                    anulacionVigente
+                      ? {
+                          estado: anulacionVigente.estado,
+                          enCurso: anulacionVigente.enCurso,
+                          reintentable: anulacionVigente.reintentable,
+                        }
+                      : null
+                  }
+                  plazoDias={PLAZO_ANULACION_DIAS}
+                />
+              )}
+              {comprobante.anulaciones.length > 0 && (
+                <ol class="space-y-2 border-t border-tinta/8 pt-2 text-sm">
+                  {comprobante.anulaciones.map((a) => (
+                    <li>
+                      <p class="font-medium">
+                        Solicitud N.° {a.id}: {ETIQUETA_ANULACION[a.estado]}
+                      </p>
+                      <p class="text-xs text-tinta/55">
+                        {NOMBRE_MECANISMO[a.mecanismo]} · {a.intentosEnvio} envío(s) · {a.creadoEn} · {a.usuarioNombre}
+                      </p>
+                      <ul class="mt-1 space-y-1 text-xs text-tinta/70">
+                        {a.llamadas.map((l) => (
+                          <li>
+                            {l.creadoEn} · {l.operacion === 'envio' ? 'Envío' : 'Verificación'}:{' '}
+                            {RESULTADO_ANULACION[l.resultado] ?? l.resultado}
+                            {l.httpEstado !== null ? ` · HTTP ${l.httpEstado}` : ' · sin respuesta'}
+                            {l.estadoProveedor && ` · ${l.estadoProveedor}`}
+                            {l.mensaje && <span class="block break-words">{l.mensaje}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+
+          <section class="tarjeta space-y-3">
+            {puedeConsultar && consultable && (
+              <ConsultarComprobante client:load comprobanteId={comprobante.id} estado={comprobante.estado} />
+            )}
+            {esApisunat && comprobante.enCurso && (
+              <p class="text-sm text-tinta/70">Hay una solicitud en curso. Actualiza la página en unos segundos.</p>
+            )}
+            <a href={`/ventas/${comprobante.ventaId}`} class="boton-secundario w-full">
+              Ver venta
+            </a>
+            {comprobante.reemplazaId && (
+              <p class="text-sm">
+                Intento anterior:{' '}
+                <a href={`/comprobantes/${comprobante.reemplazaId}`} class="enlace">
+                  ver
+                </a>
+                .
+              </p>
+            )}
+            {comprobante.reemplazadoPorId && (
+              <p class="text-sm">
+                Se emitió otro comprobante para esta venta:{' '}
+                <a href={`/comprobantes/${comprobante.reemplazadoPorId}`} class="enlace">
+                  ver
+                </a>
+                .
+              </p>
+            )}
+            {(comprobante.estado === 'rechazado' || comprobante.estado === 'error') && !comprobante.reemplazadoPorId && esApisunat && (
+              <p class="text-sm text-tinta/70">
+                La venta se conserva. Desde la{' '}
+                <a href={`/ventas/${comprobante.ventaId}`} class="enlace">
+                  venta
+                </a>{' '}
+                puedes emitir un comprobante nuevo con el siguiente número.
+              </p>
+            )}
+            {esApisunat && (
+              <p class="text-xs text-tinta/55">
+                Búscalo en la plataforma de pruebas de APISUNAT como {comprobante.numero}.
+              </p>
+            )}
+          </section>
+
+          {esApisunat && (
+            <section class="tarjeta" aria-labelledby="titulo-historial">
+              <h2 id="titulo-historial" class="font-semibold">Historial con APISUNAT</h2>
+              {comprobante.envios.length === 0 ? (
+                <p class="mt-2 text-sm text-tinta/65">Sin llamadas registradas.</p>
+              ) : (
+                <ol class="mt-2 space-y-3 text-sm">
+                  {comprobante.envios.map((e) => (
+                    <li class="border-b border-tinta/8 pb-2 last:border-b-0">
+                      <p class="font-medium">
+                        {OPERACION[e.operacion]}: {RESULTADO[e.resultado] ?? e.resultado}
+                      </p>
+                      {e.mensaje && <p class="break-words text-tinta/70">{e.mensaje}</p>}
+                      <p class="text-xs text-tinta/55">
+                        {e.creadoEn} · {e.usuarioNombre}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+        </aside>
+
+        {verTecnico && (
+          <details class="tarjeta lg:col-span-2">
+            <summary class="cursor-pointer font-semibold">Información técnica</summary>
+            <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt class="text-tinta/60">Proveedor y ambiente</dt>
+                <dd>{esApisunat ? NOMBRE_AMBIENTE : 'Simulador local (anterior a la integración)'}</dd>
+              </div>
+              <div>
+                <dt class="text-tinta/60">Serie y número</dt>
+                <dd class="font-mono">{comprobante.numero}</dd>
+              </div>
+              {esApisunat && (
+                <>
+                  <div>
+                    <dt class="text-tinta/60">Estado según APISUNAT</dt>
+                    <dd class="font-mono">{comprobante.estadoProveedor ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-tinta/60">Último mensaje de APISUNAT</dt>
+                    <dd class="break-words">{comprobante.mensajeProveedor ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-tinta/60">Hash</dt>
+                    <dd class="font-mono text-xs break-all">{comprobante.hash ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-tinta/60">Envíos · última consulta</dt>
+                    <dd>
+                      {comprobante.intentosEnvio} · {comprobante.consultadoEn ?? 'sin consultas'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-tinta/60">Registrado en SIF-Print</dt>
+                    <dd>
+                      {comprobante.creadoEn} · {comprobante.usuarioNombre}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+
+            {comprobante.solicitudJson && (
+              <div class="mt-4">
+                <h3 class="text-sm font-semibold">Solicitud enviada</h3>
+                <pre class="mt-1 max-h-72 overflow-auto rounded-lg bg-tinta/5 p-3 text-xs">{JSON.stringify(JSON.parse(comprobante.solicitudJson), null, 2)}</pre>
+              </div>
+            )}
+
+            {comprobante.envios.length > 0 && (
+              <div class="mt-4 space-y-3">
+                <h3 class="text-sm font-semibold">Respuestas recibidas</h3>
+                {comprobante.envios.map((e) => (
+                  <div class="text-xs">
+                    <p class="text-tinta/65">
+                      #{e.id} · {e.creadoEn} · {OPERACION[e.operacion]} · HTTP {e.httpEstado ?? 'sin respuesta'}
+                      {e.estadoProveedor && ` · ${e.estadoProveedor}`}
+                      {e.duracionMs !== null && ` · ${e.duracionMs} ms`}
+                    </p>
+                    <pre class="mt-1 max-h-48 overflow-auto rounded-lg bg-tinta/5 p-3 break-all whitespace-pre-wrap">{e.respuestaJson ?? e.mensaje ?? '—'}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {comprobante.anulaciones.length > 0 && (
+              <div class="mt-4 space-y-3">
+                <h3 class="text-sm font-semibold">Anulaciones: solicitudes y respuestas</h3>
+                {comprobante.anulaciones.map((a) => (
+                  <div class="space-y-2 text-xs">
+                    <p class="text-tinta/65">
+                      Solicitud N.° {a.id} · {NOMBRE_MECANISMO[a.mecanismo]} · estado guardado: {a.estado}
+                      {a.estadoProveedor && ` · APISUNAT: ${a.estadoProveedor}`}
+                      {a.hash && ` · hash ${a.hash}`}
+                    </p>
+                    <pre class="max-h-48 overflow-auto rounded-lg bg-tinta/5 p-3">{JSON.stringify(JSON.parse(a.solicitudJson), null, 2)}</pre>
+                    {(a.xmlUrl || a.cdrUrl) && (
+                      <p class="flex gap-3">
+                        {a.xmlUrl && <a href={a.xmlUrl} class="enlace" target="_blank" rel="noopener noreferrer">XML de la anulación</a>}
+                        {a.cdrUrl && <a href={a.cdrUrl} class="enlace" target="_blank" rel="noopener noreferrer">CDR de la anulación</a>}
+                      </p>
+                    )}
+                    {a.llamadas.map((l) => (
+                      <div>
+                        <p class="text-tinta/65">
+                          #{l.id} · {l.creadoEn} · {l.operacion === 'envio' ? 'Envío' : 'Verificación'} · HTTP{' '}
+                          {l.httpEstado ?? 'sin respuesta'}
+                          {l.duracionMs !== null && ` · ${l.duracionMs} ms`}
+                        </p>
+                        <pre class="mt-1 max-h-48 overflow-auto rounded-lg bg-tinta/5 p-3 break-all whitespace-pre-wrap">{l.respuestaJson ?? l.mensaje ?? '—'}</pre>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {comprobante.validaciones.length > 0 && (
+              <div class="mt-4">
+                <h3 class="text-sm font-semibold">Historial del simulador anterior</h3>
+                <ul class="mt-1 space-y-1 text-xs text-tinta/70">
+                  {comprobante.validaciones.map((v) => (
+                    <li>
+                      {v.creadoEn} · {v.resultado} · {v.escenario} · {v.usuarioNombre}
+                      {v.motivo && ` · ${v.motivo}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </details>
+        )}
+      </div>
+    )
+  }
+</App>

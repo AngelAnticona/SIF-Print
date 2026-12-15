@@ -1,10 +1,12 @@
 ---
 // Listado de clientes, con filtro por nombre o DNI/RUC (`?q=`).
 import App from '../../layouts/App.astro';
+import { PERMISOS } from '../../lib/server/auth/permisos.ts';
 import { listarClientes } from '../../lib/server/repositorios/clientes.ts';
 
 const busqueda = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
 const clientes = listarClientes(busqueda);
+const puedeEditar = Astro.locals.usuario!.permisos.includes(PERMISOS.clientesEditar);
 ---
 
 <App titulo="Clientes" descripcion="Clientes registrados, con su documento y datos de contacto.">
@@ -21,7 +23,7 @@ const clientes = listarClientes(busqueda);
 
   {
     busqueda && (
-      <p class="mb-4 text-sm text-black/65">
+      <p class="mb-4 text-sm text-tinta/65">
         {clientes.length === 1 ? '1 resultado' : `${clientes.length} resultados`} para «{busqueda}».{' '}
         <a href="/clientes" class="enlace">Ver todos</a>
       </p>
@@ -41,7 +43,7 @@ const clientes = listarClientes(busqueda);
     clientes.length === 0 && busqueda && (
       <div class="tarjeta text-center">
         <p class="font-semibold">Ningún cliente coincide con la búsqueda.</p>
-        <p class="mt-1 text-sm text-black/65">Revisa el nombre o el documento, o consulta el listado completo.</p>
+        <p class="mt-1 text-sm text-tinta/65">Revisa el nombre o el documento, o consulta el listado completo.</p>
       </div>
     )
   }
@@ -53,7 +55,7 @@ const clientes = listarClientes(busqueda);
           <div class="min-w-0">
             <p class="font-semibold break-words">{cliente.nombre}</p>
             {(cliente.telefono || cliente.correo || cliente.direccion) && (
-              <dl class="mt-1 space-y-0.5 text-sm text-black/60">
+              <dl class="mt-1 space-y-0.5 text-sm text-tinta/60">
                 {cliente.telefono && (
                   <div>
                     <dt class="inline">Teléfono: </dt>
@@ -75,10 +77,17 @@ const clientes = listarClientes(busqueda);
               </dl>
             )}
           </div>
-          <p class="flex items-center gap-2">
-            <span class="insignia bg-cian/15 text-cian-oscuro">{cliente.tipoDocumento}</span>
-            <span class="font-mono text-sm">{cliente.numeroDocumento}</span>
-          </p>
+          <div class="flex items-center gap-3">
+            <p class="flex items-center gap-2">
+              <span class="insignia bg-cian/15 text-cian-oscuro">{cliente.tipoDocumento}</span>
+              <span class="font-mono text-sm">{cliente.numeroDocumento}</span>
+            </p>
+            {puedeEditar && (
+              <a href={`/clientes/${cliente.id}/editar`} class="enlace text-sm" aria-label={`Editar a ${cliente.nombre}`}>
+                Editar
+              </a>
+            )}
+          </div>
         </li>
       ))
     }

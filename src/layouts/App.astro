@@ -1,8 +1,9 @@
 ---
-// Plantilla de las páginas internas: cabecera con el menú según el rol (HU0019)
-// y botón para cerrar sesión (HU0018).
+// Plantilla de las páginas internas: barra lateral con los módulos según el rol
+// (HU0019) y barra superior con el título, el usuario y «Cerrar sesión» (HU0018).
 import Base from './Base.astro';
 import Logo from '../components/Logo.astro';
+import Icono from '../components/Icono.astro';
 import { menuPara } from '../lib/server/auth/permisos.ts';
 
 interface Props {
@@ -12,60 +13,118 @@ interface Props {
 const { titulo, descripcion } = Astro.props;
 const usuario = Astro.locals.usuario!;
 const rutaActual = Astro.url.pathname.replace(/\/+$/, '') || '/';
-const menu = [{ etiqueta: 'Inicio', ruta: usuario.rutaInicio }, ...menuPara(usuario.permisos)];
-// Se resalta solo la opción más específica: en `/productos/nuevo` no se marca también `/productos`.
+const menu = [
+  { etiqueta: 'Inicio', ruta: usuario.rutaInicio, icono: 'inicio' as const },
+  ...menuPara(usuario.permisos),
+];
+// Se resalta solo la opción más específica que contiene la ruta actual.
 const rutaActiva = menu
   .map((opcion) => opcion.ruta)
   .filter((ruta) => rutaActual === ruta || rutaActual.startsWith(`${ruta}/`))
   .sort((a, b) => b.length - a.length)[0];
+const iniciales = usuario.nombre
+  .split(/\s+/)
+  .slice(0, 2)
+  .map((parte) => parte[0]?.toUpperCase() ?? '')
+  .join('');
 ---
 
-<Base titulo={titulo}>
-  <header class="border-b border-black/10 bg-white">
-    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-      <Logo href={usuario.rutaInicio} />
-      <div class="flex items-center gap-3">
-        <div class="text-right text-sm leading-tight">
-          <p class="font-semibold">{usuario.nombre}</p>
-          <p class="text-black/60">{usuario.rolNombre}</p>
-        </div>
-        <form method="post" action="/api/auth/logout">
-          <button type="submit" class="boton-secundario px-3 py-2">Cerrar sesión</button>
-        </form>
+<Base titulo={titulo} franja={false}>
+  <div class="min-h-screen lg:pl-64 print:pl-0">
+    <aside
+      id="barra-lateral"
+      class="fixed inset-y-0 left-0 z-40 flex w-64 print:hidden -translate-x-full flex-col border-r border-tinta/8 bg-white transition-transform duration-200 data-[abierta=true]:translate-x-0 lg:translate-x-0"
+      aria-label="Módulos"
+    >
+      <div class="franja-cmyk h-1.5 shrink-0"></div>
+      <div class="flex h-16 shrink-0 items-center px-5">
+        <Logo href={usuario.rutaInicio} />
       </div>
-    </div>
-    <nav aria-label="Menú principal" class="mx-auto max-w-5xl overflow-x-auto px-4">
-      <ul class="flex gap-1 whitespace-nowrap text-sm font-medium">
-        {
-          menu.map((opcion) => {
-            const activa = opcion.ruta === rutaActiva;
-            return (
-              <li>
-                <a
-                  href={opcion.ruta}
-                  aria-current={activa ? 'page' : undefined}
-                  class:list={[
-                    'block border-b-2 px-3 py-2.5 transition',
-                    activa
-                      ? 'border-magenta text-tinta'
-                      : 'border-transparent text-black/60 hover:border-black/20 hover:text-tinta',
-                  ]}
-                >
-                  {opcion.etiqueta}
-                </a>
-              </li>
-            );
-          })
-        }
-      </ul>
-    </nav>
-  </header>
+      <nav aria-label="Menú principal" class="flex-1 overflow-y-auto px-3 pb-4">
+        <p class="px-3 pt-2 pb-2 text-xs font-semibold tracking-wider text-tinta/45 uppercase">Módulos</p>
+        <ul class="space-y-1 text-sm font-medium">
+          {
+            menu.map((opcion) => {
+              const activa = opcion.ruta === rutaActiva;
+              return (
+                <li>
+                  <a
+                    href={opcion.ruta}
+                    aria-current={activa ? 'page' : undefined}
+                    class:list={[
+                      'relative flex items-center gap-3 rounded-lg px-3 py-2.5 transition',
+                      activa ? 'bg-magenta/8 text-magenta-oscuro' : 'text-tinta/70 hover:bg-tinta/5 hover:text-tinta',
+                    ]}
+                  >
+                    {activa && <span class="absolute inset-y-2 left-0 w-1 rounded-full bg-magenta" aria-hidden="true" />}
+                    <Icono nombre={opcion.icono} class:list={['size-5 shrink-0', activa ? 'text-magenta' : 'text-tinta/45']} />
+                    {opcion.etiqueta}
+                  </a>
+                </li>
+              );
+            })
+          }
+        </ul>
+      </nav>
+      <div class="border-t border-tinta/8 px-5 py-4 text-xs text-tinta/50">
+        <p class="font-semibold text-tinta/70">{usuario.rolNombre}</p>
+        <p class="truncate">{usuario.correo}</p>
+      </div>
+    </aside>
+    <div id="fondo-menu" class="fixed inset-0 z-30 hidden bg-tinta/40 lg:hidden" aria-hidden="true"></div>
 
-  <main class="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-    <div class="mb-6">
-      <h1 class="text-2xl font-bold tracking-tight">{titulo}</h1>
-      {descripcion && <p class="mt-1 text-black/65">{descripcion}</p>}
-    </div>
-    <slot />
-  </main>
+    <header class="sticky top-0 z-20 print:hidden border-b border-tinta/8 bg-papel/90 backdrop-blur">
+      <div class="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <button
+          id="abrir-menu"
+          type="button"
+          class="-ml-1 rounded-lg p-2 text-tinta/70 hover:bg-tinta/5 lg:hidden"
+          aria-controls="barra-lateral"
+          aria-expanded="false"
+          aria-label="Abrir menú"
+        >
+          <Icono nombre="menu" class="size-6" />
+        </button>
+        <h1 class="min-w-0 flex-1 truncate text-lg font-bold tracking-tight sm:text-xl">{titulo}</h1>
+        <div class="flex items-center gap-3">
+          <div class="hidden text-right text-sm leading-tight sm:block">
+            <p class="font-semibold">{usuario.nombre}</p>
+            <p class="text-tinta/55">{usuario.rolNombre}</p>
+          </div>
+          <span
+            class="flex size-9 items-center justify-center rounded-full bg-cian/15 text-sm font-bold text-cian-oscuro"
+            title={usuario.nombre}
+            aria-hidden="true">{iniciales}</span
+          >
+          <form method="post" action="/api/auth/logout">
+            <button type="submit" class="boton-secundario px-3 py-2">Cerrar sesión</button>
+          </form>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      {descripcion && <p class="mb-6 text-tinta/65 print:hidden">{descripcion}</p>}
+      <slot />
+    </main>
+  </div>
 </Base>
+
+<script>
+  // Menú lateral desplegable en pantallas pequeñas.
+  const barra = document.getElementById('barra-lateral')!;
+  const fondo = document.getElementById('fondo-menu')!;
+  const boton = document.getElementById('abrir-menu')!;
+
+  function alternar(abrir: boolean) {
+    barra.dataset.abierta = String(abrir);
+    fondo.classList.toggle('hidden', !abrir);
+    boton.setAttribute('aria-expanded', String(abrir));
+  }
+
+  boton.addEventListener('click', () => alternar(barra.dataset.abierta !== 'true'));
+  fondo.addEventListener('click', () => alternar(false));
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape') alternar(false);
+  });
+</script>

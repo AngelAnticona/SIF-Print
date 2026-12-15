@@ -1,0 +1,142 @@
+---
+// HU0020: registro de operaciones de los usuarios. Solo para quien tiene el
+// permiso `auditoria.consultar` (administrador); lo comprueba src/middleware.ts.
+// Filtros por usuario, fecha o rango (hora de Lima) y tipo de acción. Los
+// eventos son de solo lectura: la base de datos impide modificarlos o borrarlos.
+import App from '../layouts/App.astro';
+import {
+  NOMBRE_ACCION,
+  accionesAuditadas,
+  listarAuditoria,
+  usuariosAuditados,
+} from '../lib/server/repositorios/auditoria.ts';
+import { leerRangoFechas } from '../lib/server/validacion.ts';
+
+const q = Astro.url.searchParams;
+const usuarios = usuariosAuditados();
+const acciones = accionesAuditadas();
+const usuarioId = usuarios.find((u) => String(u.id) === q.get('usuario'))?.id;
+const accion = acciones.find((a) => a === q.get('accion'));
+const rango = leerRangoFechas(q);
+const pagina = Math.max(1, Math.min(10_000, Number.parseInt(q.get('pagina') ?? '1', 10) || 1));
+const filtros = { usuarioId, accion, desde: rango.desde, hasta: rango.hasta };
+const { eventos, total, porPagina } = listarAuditoria(filtros, pagina);
+const paginas = Math.max(1, Math.ceil(total / porPagina));
+const hayFiltros = Object.values(filtros).some((v) => v !== undefined);
+
+function enlacePagina(numero: number): string {
+  const p = new URLSearchParams(q);
+  p.set('pagina', String(numero));
+  return `/auditoria?${p.toString()}`;
+}
+function enlaceReferencia(entidad: string, id: number | null): string | null {
+  if (id === null) return null;
+  if (entidad === 'venta') return `/ventas/${id}`;
+  if (entidad === 'comprobante') return `/comprobantes/${id}`;
+  if (entidad === 'producto') return `/productos/${id}/editar`;
+  return null;
+}
+const NOMBRE_ENTIDAD: Record<string, string> = { venta: 'Venta', comprobante: 'Comprobante', producto: 'Producto' };
+---
+
+<App titulo="Auditoría" descripcion="Quién hizo qué y cuándo: ventas, emisión y anulación de comprobantes y cambios de stock. Los registros no se pueden modificar ni borrar.">
+  <form method="get" action="/auditoria" class="tarjeta mb-5 space-y-3" aria-label="Filtros de auditoría">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <label for="usuario" class="etiqueta">Usuario</label>
+        <select id="usuario" name="usuario" class="entrada">
+          <option value="">Todos</option>
+          {usuarios.map((u) => <option value={u.id} selected={u.id === usuarioId}>{u.nombre}</option>)}
+        </select>
+      </div>
+      <div>
+        <label for="accion" class="etiqueta">Acción</label>
+        <select id="accion" name="accion" class="entrada">
+          <option value="">Todas</option>
+          {acciones.map((a) => <option value={a} selected={a === accion}>{NOMBRE_ACCION[a] ?? a}</option>)}
+        </select>
+      </div>
+      <div>
+        <label for="desde" class="etiqueta">Fecha (desde)</label>
+        <input id="desde" name="desde" type="date" class="entrada" value={rango.desde ?? q.get('desde') ?? ''} />
+      </div>
+      <div>
+        <label for="hasta" class="etiqueta">Hasta <span class="font-normal text-tinta/50">(opcional)</span></label>
+        <input id="hasta" name="hasta" type="date" class="entrada" value={rango.desde !== rango.hasta ? rango.hasta : q.get('hasta') ?? ''} />
+      </div>
+    </div>
+    {rango.error && <p class="text-sm text-magenta" role="alert">{rango.error}</p>}
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="submit" class="boton">Filtrar</button>
+      {hayFiltros && <a href="/auditoria" class="boton-secundario">Limpiar filtros</a>}
+      <span class="text-xs text-tinta/55">Para una fecha específica, deja «Hasta» vacío. Fechas y horas de Lima.</span>
+    </div>
+  </form>
+
+  <section class="tarjeta overflow-hidden p-0 sm:p-0" aria-labelledby="titulo-eventos">
+    <h2 id="titulo-eventos" class="px-5 pt-5 font-semibold sm:px-6">
+      Eventos <span class="font-normal text-tinta/55">({total})</span>
+    </h2>
+    {
+      eventos.length === 0 ? (
+        <p class="px-5 py-5 text-sm text-tinta/65 sm:px-6">
+          {hayFiltros ? 'No hay eventos que coincidan con los filtros.' : 'Todavía no hay operaciones registradas.'}
+        </p>
+      ) : (
+        <div class="mt-3 overflow-x-auto">
+          <table class="tabla min-w-[60rem]">
+            <thead>
+              <tr>
+                <th class="pl-5 sm:pl-6">Fecha y hora</th>
+                <th>Usuario</th>
+                <th>Acción</th>
+                <th>Registro</th>
+                <th class="pr-5 sm:pr-6">Detalle</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eventos.map((e) => {
+                const enlace = enlaceReferencia(e.entidad, e.entidadId);
+                return (
+                  <tr>
+                    <td class="pl-5 whitespace-nowrap tabular-nums sm:pl-6">
+                      {e.creadoEn}
+                      {e.origen === 'historial' && (
+                        <span class="block text-xs text-tinta/55" title="Reconstruido de los registros existentes al activar la auditoría">
+                          del historial previo
+                        </span>
+                      )}
+                    </td>
+                    <td class="whitespace-nowrap">{e.usuarioNombre}</td>
+                    <td class="whitespace-nowrap">{NOMBRE_ACCION[e.accion] ?? e.accion}</td>
+                    <td class="whitespace-nowrap">
+                      {enlace ? (
+                        <a href={enlace} class="enlace">
+                          {NOMBRE_ENTIDAD[e.entidad] ?? e.entidad} N.° {e.entidadId}
+                        </a>
+                      ) : (
+                        `${NOMBRE_ENTIDAD[e.entidad] ?? e.entidad}${e.entidadId !== null ? ` N.° ${e.entidadId}` : ''}`
+                      )}
+                    </td>
+                    <td class="pr-5 text-sm break-words text-tinta/80 sm:pr-6">{e.descripcion}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    {
+      paginas > 1 && (
+        <nav class="flex items-center justify-between gap-2 px-5 py-4 text-sm sm:px-6" aria-label="Páginas">
+          {pagina > 1 ? <a href={enlacePagina(pagina - 1)} class="boton-secundario">Anteriores</a> : <span />}
+          <span class="text-tinta/60">
+            Página {pagina} de {paginas}
+          </span>
+          {pagina < paginas ? <a href={enlacePagina(pagina + 1)} class="boton-secundario">Siguientes</a> : <span />}
+        </nav>
+      )
+    }
+  </section>
+</App>

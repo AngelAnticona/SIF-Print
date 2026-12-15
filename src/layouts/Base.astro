@@ -3,8 +3,10 @@ import '../styles/global.css';
 
 interface Props {
   titulo: string;
+  /** Franja CMYK en la parte superior. Las páginas internas la llevan en la barra lateral. */
+  franja?: boolean;
 }
-const { titulo } = Astro.props;
+const { titulo, franja = true } = Astro.props;
 ---
 
 <!doctype html>
@@ -16,7 +18,7 @@ const { titulo } = Astro.props;
     <title>{titulo} · SIF-Print</title>
   </head>
   <body class="min-h-screen">
-    <div class="franja-cmyk h-1.5"></div>
+    {franja && <div class="franja-cmyk h-1.5"></div>}
     <slot />
   </body>
 </html>

@@ -1,0 +1,32 @@
+---
+// Tarjeta de cifra del panel de inicio. Los valores llegan ya calculados con datos reales.
+import Icono from './Icono.astro';
+
+interface Props {
+  etiqueta: string;
+  valor: string;
+  detalle?: string;
+  color: 'cian' | 'magenta' | 'amarillo' | 'tinta';
+  icono: 'ventas' | 'productos' | 'clientes' | 'alerta' | 'dinero' | 'caja';
+  href?: string;
+}
+const { etiqueta, valor, detalle, color, icono, href } = Astro.props;
+const Etiqueta = href ? 'a' : 'div';
+const COLORES = {
+  cian: 'bg-cian/12 text-cian-oscuro',
+  magenta: 'bg-magenta/10 text-magenta',
+  amarillo: 'bg-amarillo/25 text-amarillo-oscuro',
+  tinta: 'bg-tinta/8 text-tinta',
+};
+---
+
+<Etiqueta href={href} class:list={['tarjeta flex h-full items-start gap-4', href && 'transition hover:border-cian-oscuro/40 hover:shadow-md']}>
+  <span class:list={['flex size-11 shrink-0 items-center justify-center rounded-xl', COLORES[color]]}>
+    <Icono nombre={icono} class="size-5.5" />
+  </span>
+  <div class="min-w-0">
+    <p class="text-sm text-tinta/60">{etiqueta}</p>
+    <p class="mt-0.5 text-2xl font-bold tracking-tight">{valor}</p>
+    {detalle && <p class="mt-0.5 text-xs text-tinta/55">{detalle}</p>}
+  </div>
+</Etiqueta>

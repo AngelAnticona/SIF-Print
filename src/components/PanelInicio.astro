@@ -1,0 +1,125 @@
+---
+// Resumen del panel de inicio. Solo muestra cifras calculadas con los datos
+// guardados en la base de datos y solo de los módulos que el rol puede usar.
+import Accesos from './Accesos.astro';
+import Indicador from './Indicador.astro';
+import { formatoPrecio } from '../lib/cliente/api.ts';
+import { PERMISOS } from '../lib/server/auth/permisos.ts';
+import { umbralStockBajo } from '../lib/server/configuracion.ts';
+import { conteosGenerales, productosConStockBajo, ventasDeHoy } from '../lib/server/repositorios/resumen.ts';
+
+interface Props {
+  /** true: las ventas de hoy son solo las del usuario (vista del vendedor). */
+  soloPropias: boolean;
+}
+const { soloPropias } = Astro.props;
+const usuario = Astro.locals.usuario!;
+const puede = (permiso: string) => usuario.permisos.includes(permiso);
+
+const ventas = puede(PERMISOS.ventasRegistrar) ? ventasDeHoy(soloPropias ? usuario.id : undefined) : null;
+const conteos = conteosGenerales();
+const verInventario = puede(PERMISOS.inventarioConsultar);
+const stockBajo = verInventario ? productosConStockBajo(6) : [];
+const umbral = umbralStockBajo();
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+---
+
+<div class="space-y-6">
+  <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {
+      ventas && (
+        <li>
+          <Indicador
+            etiqueta={soloPropias ? 'Mis ventas de hoy' : 'Ventas de hoy'}
+            valor={formatoPrecio(ventas.totalCentimos)}
+            detalle={`${plural(ventas.cantidad, 'venta confirmada', 'ventas confirmadas')} · IGV incluido`}
+            color="magenta"
+            icono="dinero"
+            href="/ventas"
+          />
+        </li>
+      )
+    }
+    {
+      puede(PERMISOS.productosBuscar) && (
+        <li>
+          <Indicador
+            etiqueta="Productos registrados"
+            valor={String(conteos.productos)}
+            detalle={`${plural(conteos.productosConStock, 'disponible', 'disponibles')} con stock`}
+            color="cian"
+            icono="productos"
+            href="/productos"
+          />
+        </li>
+      )
+    }
+    {
+      puede(PERMISOS.clientesRegistrar) && (
+        <li>
+          <Indicador
+            etiqueta="Clientes registrados"
+            valor={String(conteos.clientes)}
+            color="tinta"
+            icono="clientes"
+            href="/clientes"
+          />
+        </li>
+      )
+    }
+    {
+      verInventario && (
+        <li>
+          <Indicador
+            etiqueta="Productos con stock bajo"
+            valor={String(conteos.stockBajo)}
+            detalle={`${umbral} unidades o menos`}
+            color="amarillo"
+            icono="alerta"
+            href="/inventario?bajo=1"
+          />
+        </li>
+      )
+    }
+  </ul>
+
+  <div class:list={['grid gap-6', verInventario ? 'lg:grid-cols-[1fr_22rem]' : 'max-w-md']}>
+    {
+      verInventario && (
+        <section class="tarjeta" aria-labelledby="titulo-stock-bajo">
+          <div class="flex items-center justify-between gap-3">
+            <h2 id="titulo-stock-bajo" class="font-semibold">Stock bajo</h2>
+            <a href="/inventario?bajo=1" class="enlace text-sm">Ver inventario</a>
+          </div>
+          {stockBajo.length === 0 ? (
+            <p class="mt-3 text-sm text-tinta/60">
+              {conteos.productos === 0
+                ? 'Todavía no hay productos registrados.'
+                : `Ningún producto tiene ${umbral} unidades o menos.`}
+            </p>
+          ) : (
+            <ul class="mt-3 divide-y divide-tinta/8">
+              {stockBajo.map((producto) => (
+                <li class="flex items-center justify-between gap-3 py-2.5">
+                  <div class="min-w-0">
+                    <p class="truncate font-medium">{producto.nombre}</p>
+                    <p class="font-mono text-xs text-tinta/55">{producto.sku}</p>
+                  </div>
+                  <span
+                    class:list={[
+                      'insignia shrink-0',
+                      producto.stock === 0 ? 'bg-magenta/10 text-magenta-oscuro' : 'bg-amarillo/25 text-amarillo-oscuro',
+                    ]}
+                  >
+                    {producto.stock === 0 ? 'Sin stock' : `${producto.stock} u.`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )
+    }
+    <Accesos />
+  </div>
+</div>

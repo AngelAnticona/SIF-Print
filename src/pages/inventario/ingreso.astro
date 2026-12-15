@@ -1,0 +1,16 @@
+---
+// Historia nueva de Sprint 2: registrar ingreso de stock.
+import App from '../../layouts/App.astro';
+import FormularioIngreso from '../../components/react/FormularioIngreso.tsx';
+import { listarProductos } from '../../lib/server/repositorios/productos.ts';
+
+const productos = listarProductos().map(({ id, sku, nombre, stock }) => ({ id, sku, nombre, stock }));
+const solicitado = Number(Astro.url.searchParams.get('producto'));
+const productoInicial = productos.some((p) => p.id === solicitado) ? solicitado : undefined;
+---
+
+<App titulo="Registrar ingreso de stock" descripcion="Suma unidades al inventario de un producto. Cada ingreso queda registrado con fecha, usuario y motivo.">
+  <div class="tarjeta max-w-2xl">
+    <FormularioIngreso client:load productos={productos} productoInicial={productoInicial} />
+  </div>
+</App>

@@ -1,0 +1,19 @@
+---
+import { ESTILO_ANULACION, ESTILO_ESTADO, ETIQUETA_ANULACION, etiquetaEstado } from '../lib/comprobantes.ts';
+import type { EstadoAnulacion, EstadoComprobante, ProveedorComprobante } from '../lib/tipos.ts';
+
+interface Props {
+  estado: EstadoComprobante;
+  proveedor?: ProveedorComprobante;
+  /** Estado de la última anulación (HU0015). Una anulación rechazada no se destaca. */
+  anulacion?: EstadoAnulacion | null;
+}
+const { estado, proveedor = 'apisunat', anulacion = null } = Astro.props;
+---
+
+<span class:list={['insignia whitespace-nowrap', ESTILO_ESTADO[estado]]}>{etiquetaEstado(estado, proveedor)}</span>
+{
+  anulacion && anulacion !== 'rechazada' && (
+    <span class:list={['insignia whitespace-nowrap', ESTILO_ANULACION[anulacion]]}>{ETIQUETA_ANULACION[anulacion]}</span>
+  )
+}
